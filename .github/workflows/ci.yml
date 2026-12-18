@@ -4,7 +4,9 @@ on:
   pull_request:
   workflow_dispatch:        # «Run workflow» a mano: lanza también el paquete Windows completo
 
-concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # ── Rápido, en Linux: todo lo que no necesita Windows ──────────────────────
