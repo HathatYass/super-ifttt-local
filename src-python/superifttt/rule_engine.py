@@ -601,6 +601,10 @@ class RuleEngine:
                 cancel.set()
                 self._db.steps.finish(step_id, "cancelled", None, "CANCELLED", None)
                 raise
+            if result.error_code == "CANCELLED" and not cancel.is_set():
+                # El plugin vio su plazo agotado antes que wait_for: es un timeout (reintentable),
+                # no una cancelación del usuario o del cierre del motor.
+                result = Result.failure(f"tiempo agotado ({timeout} s)", code="STEP_TIMEOUT", retryable=True)
 
             status = "success" if result.ok else ("timeout" if result.error_code == "STEP_TIMEOUT" else "failed")
             self._db.steps.finish(
