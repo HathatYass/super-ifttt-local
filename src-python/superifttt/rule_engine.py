@@ -208,6 +208,7 @@ def validate_definition(defn: Mapping[str, Any], plugins: PluginLookup) -> list[
         validate_trigger(defn["trigger"]["type"], defn["trigger"]["config"])
     except (ValueError, KeyError) as e:
         errors.append(f"trigger: {e}")
+    errors += _condition_errors(defn.get("conditions"))
     keys = [a["id"] for a in defn["actions"]]
     if len(keys) != len(set(keys)):
         errors.append("actions: ids de paso duplicados")
@@ -223,12 +224,44 @@ def validate_definition(defn: Mapping[str, Any], plugins: PluginLookup) -> list[
                 errors.append(f"actions/{a['id']}/{k}: debe ser una referencia secret://")
             elif k not in secret_fields and _contains_secret_ref(v):
                 errors.append(f"actions/{a['id']}/{k}: secret:// solo en campos secretos")
+        errors += _template_policy_errors(a, plugin.manifest.params_schema.get("properties", {}))
         # Las plantillas se validan en ejecución; aquí solo la forma con refs.
         try:
             plugin.validate_params(_placeholder_templates(a["params"]))
         except ParamsValidationError as e:
             errors.extend(f"actions/{a['id']}/{m}" for m in e.errors)
     return errors
+
+
+def _has_template(v: Any) -> bool:
+    return isinstance(v, str) and "{{" in v
+
+
+def _template_policy_errors(action: Mapping[str, Any], props: Mapping[str, Any]) -> list[str]:
+    """Campos donde un dato del disparador (p. ej. el nombre de un archivo que cualquiera puede
+    dejar en una carpeta compartida) sería peligroso:
+      x-no-template            → SQL (inyección), ruta del script (ejecutar otro), servidor SMTP
+                                 (la contraseña iría a otro servidor);
+      x-template: "path-only"  → URL: plantillas solo tras el dominio, para que un token no
+                                 pueda enviarse a otro servidor."""
+    errs: list[str] = []
+    for k, v in action["params"].items():
+        spec = props.get(k) or {}
+        if spec.get("x-no-template") and _has_template(v):
+            errs.append(f"actions/{action['id']}/{k}: este campo no admite variables {{{{…}}}}")
+        elif spec.get("x-template") == "path-only" and _has_template(v):
+            if _has_template(_url_origin(str(v))):
+                errs.append(f"actions/{action['id']}/{k}: las variables {{{{…}}}} solo pueden ir después del dominio")
+    return errs
+
+
+def _url_origin(url: str) -> str:
+    """'https://host:8080/a/{{x}}' → 'https://host:8080'. Todo lo anterior a la ruta."""
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        return url
+    end = min((i for i in (rest.find("/"), rest.find("?"), rest.find("#")) if i >= 0), default=len(rest))
+    return f"{scheme}://{rest[:end]}"
 
 
 def _contains_secret_ref(v: Any) -> bool:
@@ -267,6 +300,46 @@ def resolve_path(data: Mapping[str, Any], path: str) -> Any:
     return cur
 
 
+# Python no tiene límite de tiempo para expresiones regulares: un patrón como (a+)+$ puede
+# colgar el motor (catastrophic backtracking). Se rechazan al guardar los patrones con
+# cuantificadores anidados o referencias hacia atrás, y el texto evaluado se recorta.
+MAX_REGEX_LEN = 200
+MAX_REGEX_SUBJECT = 2000
+# Grupo que se repite (+, *, {n,}) y que dentro tiene cuantificadores o alternativas.
+_NESTED_QUANT_RE = re.compile(r"\((?:[^()\\]|\\.)*[+*}|](?:[^()\\]|\\.)*\)\s*[+*{]")
+_BACKREF_RE = re.compile(r"\\[1-9]|\(\?P=")
+
+
+def regex_problem(pattern: Any) -> str | None:
+    """Motivo por el que un patrón no es aceptable, o None si es seguro."""
+    if not isinstance(pattern, str) or not pattern:
+        return "patrón vacío"
+    if len(pattern) > MAX_REGEX_LEN:
+        return f"patrón de más de {MAX_REGEX_LEN} caracteres"
+    try:
+        re.compile(pattern)
+    except re.error as e:
+        return f"expresión regular inválida: {e.msg}"
+    if _NESTED_QUANT_RE.search(pattern) or _BACKREF_RE.search(pattern):
+        return ("patrón demasiado costoso: un grupo repetido no puede contener otras repeticiones, "
+                "alternativas «|» ni referencias \\1")
+    return None
+
+
+def _condition_errors(node: Any, path: str = "conditions") -> list[str]:
+    if not isinstance(node, Mapping):
+        return []
+    errs: list[str] = []
+    for key in ("all", "any"):
+        for i, child in enumerate(node.get(key) or []):
+            errs += _condition_errors(child, f"{path}/{key}/{i}")
+    if "not" in node:
+        errs += _condition_errors(node["not"], f"{path}/not")
+    if node.get("op") == "matches" and (problem := regex_problem(node.get("value"))):
+        errs.append(f"{path}/value: {problem}")
+    return errs
+
+
 def _cmp(op: str, left: Any, right: Any) -> bool:
     if op == "exists":
         return left is not _MISSING
@@ -292,10 +365,9 @@ def _cmp(op: str, left: Any, right: Any) -> bool:
         case "ends_with":
             return str(left).lower().endswith(str(right).lower())
         case "matches":
-            pattern = str(right)
-            if len(pattern) > 200:
+            if regex_problem(right):  # reglas antiguas o editadas a mano: nunca se evalúa un patrón peligroso
                 return False
-            return re.search(pattern, str(left)[:10_000]) is not None
+            return re.search(str(right), str(left)[:MAX_REGEX_SUBJECT]) is not None
         case "in":
             return isinstance(right, list) and left in right
         case "is_empty":
@@ -485,7 +557,11 @@ class RuleEngine:
 
         manifest = plugin.manifest
         timeout = min(step.timeout_s or manifest.default_timeout_s, manifest.max_timeout_s)
-        rendered = render(step.params, data)
+        props = manifest.params_schema.get("properties", {})
+        rendered = {k: (v if (props.get(k) or {}).get("x-no-template") else render(v, data))
+                    for k, v in step.params.items()}
+        if (bad := _template_policy_errors({"id": step.key, "params": step.params}, props)):
+            return Result.failure("; ".join(bad), code="INVALID_PARAMS")
         try:
             plugin.validate_params(rendered)
             params, secrets = self._resolve_secrets(manifest.secret_fields(), rendered)

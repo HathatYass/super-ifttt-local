@@ -9,11 +9,14 @@ Dos mecanismos:
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import re
 import threading
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 MASK = "[REDACTADO]"
 MIN_SECRET_LEN = 4
@@ -32,7 +35,12 @@ class Redactor:
         with self._lock:
             if value in self._values:
                 return
-            self._values.add(value)
+            # Formas en que el valor puede aparecer en un error o una respuesta HTTP:
+            # tal cual, en URL, en base64 (Basic auth) y escapado dentro de JSON.
+            b = value.encode()
+            forms = {value, quote(value, safe=""), quote_plus(value), json.dumps(value)[1:-1],
+                     base64.b64encode(b).decode().rstrip("=")}
+            self._values.update(f for f in forms if len(f) >= MIN_SECRET_LEN)
             # Más largos primero: evita dejar restos de un secreto que contiene a otro.
             alts = sorted(self._values, key=len, reverse=True)
             self._pattern = re.compile("|".join(re.escape(v) for v in alts))

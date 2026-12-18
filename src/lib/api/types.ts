@@ -77,6 +77,10 @@ export interface JsonSchema {
   'x-multiline'?: boolean;
   'x-widget'?: 'file' | 'folder';
   'x-enum-labels'?: Record<string, string>;
+  /** El motor rechaza variables {{…}} en este campo (SQL, ruta del script, servidor SMTP). */
+  'x-no-template'?: boolean;
+  /** 'path-only': variables solo después del dominio (URL). */
+  'x-template'?: 'path-only';
 }
 
 export interface PluginManifest {

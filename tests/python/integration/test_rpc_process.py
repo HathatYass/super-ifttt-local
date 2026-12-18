@@ -144,3 +144,37 @@ def test_license_status_reports_usage_and_settings_stay_writable(engine):
     assert "settings.set" not in Orchestrator.WRITE_METHODS
     res = engine.call("settings.set", {"key": "ui_theme", "value": "hacker"})["result"]
     assert res["settings"]["ui_theme"] == "hacker"
+    for key, bad in (("ui_theme", "rosa"), ("logs_retention_days", 0), ("engine_max_concurrency", True),
+                     ("trial_started_at", 0)):
+        assert engine.call("settings.set", {"key": key, "value": bad})["error"]["code"] == -32602, key
+
+
+def test_hardening_watch_own_folder_and_short_secret_rejected(engine, tmp_path):
+    """I-10: vigilar la carpeta de datos crearía un bucle; una contraseña de <4 caracteres
+    no podría ocultarse en los registros."""
+    defn = {"schema": 1, "trigger": {"type": "file_watch", "config": {"path": str(tmp_path / "logs")}},
+            "actions": [{"id": "a1", "plugin": "notify", "params": {"title": "t", "body": "b"}}]}
+    err = engine.call("rules.save", {"name": "Bucle", "definition": defn})["error"]
+    assert "propia aplicación" in json.dumps(err["data"], ensure_ascii=False)
+    other = tmp_path.parent / f"{tmp_path.name}-fuera"
+    other.mkdir()
+    defn["trigger"]["config"]["path"] = str(other)
+    assert "result" in engine.call("rules.save", {"name": "Bien", "definition": defn})
+    err = engine.call("secrets.set", {"ref": "secret://x/corta", "kind": "generic", "label": "x", "value": "abc"})
+    assert err["error"]["code"] == -32602
+
+
+def test_review_risk_flags_only_new_or_changed_destructive_steps(engine, tmp_path):
+    """I-11: base de la confirmación nativa que pide Rust al guardar."""
+    script = {"id": "a1", "plugin": "run_script", "params": {"script_path": str(tmp_path / "x.ps1")}}
+    copy = {"id": "a2", "plugin": "files", "params": {"operation": "copy", "source": str(tmp_path / "a"),
+                                                      "destination": str(tmp_path / "b")}}
+    defn = {"schema": 1, "trigger": {"type": "manual", "config": {}}, "actions": [script, copy]}
+    risky = engine.call("rules.review_risk", {"definition": defn})["result"]["risky"]
+    assert [r["id"] for r in risky] == ["a1"] and "x.ps1" in risky[0]["summary"]
+    rule = engine.call("rules.save", {"name": "S", "definition": defn})["result"]
+    # Sin cambios en el paso peligroso: no se vuelve a preguntar.
+    assert engine.call("rules.review_risk", {"id": rule["id"], "definition": defn})["result"]["risky"] == []
+    copy["params"]["on_conflict"] = "replace"  # ahora sobrescribe
+    risky = engine.call("rules.review_risk", {"id": rule["id"], "definition": defn})["result"]["risky"]
+    assert [r["id"] for r in risky] == ["a2"]

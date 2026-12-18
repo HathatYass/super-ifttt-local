@@ -51,7 +51,7 @@ class SqliteQueryPlugin(ActionPlugin):
                 "db_path": {"type": "string", "title": "Base de datos", "minLength": 3, "maxLength": 4096,
                             "x-widget": "file"},
                 "sql": {"type": "string", "title": "SQL (una sentencia, usa ? para los valores)", "minLength": 6,
-                        "maxLength": 100000, "x-multiline": True},
+                        "maxLength": 100000, "x-multiline": True, "x-no-template": True},
                 "parameters": {"type": "array", "title": "Parámetros (lista JSON)", "maxItems": 100,
                                "items": {"type": ["string", "number", "integer", "boolean", "null"]}},
                 "mode": {"enum": ["read", "write"], "title": "Modo", "default": "read",

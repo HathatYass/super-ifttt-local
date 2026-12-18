@@ -261,6 +261,9 @@ export function validate(name: string, def: RuleDefinition, manifests: Map<strin
     for (const [k, s] of Object.entries(m.params_schema.properties ?? {})) {
       const v = a.params[k];
       if (s['x-secret'] && v && !String(v).startsWith('secret://')) e.set(`actions/${a.id}/${k}`, 'editor.err.secret_plain');
+      else if (s['x-no-template'] && String(v ?? '').includes('{{')) e.set(`actions/${a.id}/${k}`, 'editor.err.no_template');
+      else if (s['x-template'] === 'path-only' && /^[a-z]+:\/\/[^/?#]*\{\{/i.test(String(v ?? '')))
+        e.set(`actions/${a.id}/${k}`, 'editor.err.template_host');
     }
     if (broken.has(a.id)) e.set(`actions/${a.id}`, 'editor.err.broken_ref');
   }

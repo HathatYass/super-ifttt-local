@@ -118,3 +118,23 @@ def test_w08_bundled_tesseract_reads_spanish(services, tmp_path):
     assert r.ok, r
     assert "FACTURA" in r.output["text"] and "2026" in r.output["text"], r.output
     assert os.environ.get("TESSDATA_PREFIX") is None  # el plugin no contamina el entorno del motor
+
+
+def test_w09_trial_marker_round_trip_in_registry():
+    import winreg
+
+    from superifttt.licensing import WindowsTrialMarker
+
+    class TestMarker(WindowsTrialMarker):
+        KEY = r"Software\SuperIFTTT-Pruebas"
+
+    m = TestMarker()
+    try:
+        assert m.get() is None
+        m.set(1_767_225_600_000)
+        assert m.get() == 1_767_225_600_000
+    finally:
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, TestMarker.KEY)
+        except OSError:
+            pass

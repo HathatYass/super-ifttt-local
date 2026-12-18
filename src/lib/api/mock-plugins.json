@@ -204,7 +204,8 @@
       "type": "string",
       "title": "URL",
       "pattern": "^https?://",
-      "maxLength": 2048
+      "maxLength": 2048,
+      "x-template": "path-only"
      },
      "headers": {
       "type": "object",
@@ -284,7 +285,8 @@
       "title": "Servidor SMTP",
       "minLength": 3,
       "maxLength": 253,
-      "pattern": "^[A-Za-z0-9.-]+$"
+      "pattern": "^[A-Za-z0-9.-]+$",
+      "x-no-template": true
      },
      "port": {
       "type": "integer",
@@ -481,7 +483,8 @@
       "title": "Script (.ps1, .bat, .cmd, .py)",
       "minLength": 3,
       "maxLength": 4096,
-      "x-widget": "file"
+      "x-widget": "file",
+      "x-no-template": true
      },
      "arguments": {
       "type": "string",
@@ -573,7 +576,8 @@
       "title": "SQL (una sentencia, usa ? para los valores)",
       "minLength": 6,
       "maxLength": 100000,
-      "x-multiline": true
+      "x-multiline": true,
+      "x-no-template": true
      },
      "parameters": {
       "type": "array",

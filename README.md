@@ -55,8 +55,15 @@ Cuando el usuario cierra la ventana, la aplicación sigue en la bandeja, así qu
 ### Seguridad básica
 
 - Una acción no puede tocar las carpetas de la propia aplicación (datos, instalación) ni las carpetas de sistema de Windows. Una regla mal escrita no puede borrar la base de datos ni la licencia.
-- Borrar reglas o contraseñas siempre pide confirmación en una ventana de Windows, que la interfaz web no puede saltarse.
+- Borrar reglas o contraseñas siempre pide confirmación en una ventana de Windows, que la interfaz web no puede saltarse. Lo mismo al guardar una regla que borra o mueve archivos, ejecuta un script o escribe en una base de datos (solo si ese paso es nuevo o ha cambiado).
 - Las acciones que pueden modificar o borrar datos van marcadas en el editor.
+- Las variables como `{{trigger.file.name}}` traen datos de fuera: el nombre de un archivo que cualquiera puede dejar en una carpeta compartida. Por eso no se aceptan en el SQL, en la ruta del script, en el servidor de correo ni en el dominio de una URL. Para pasar un dato a una consulta SQL se usan los parámetros `?`.
+- Las condiciones con expresiones regulares rechazan los patrones que podrían dejar el motor colgado.
+- Los atajos de teclado de las reglas tienen que llevar Ctrl, Alt o Win, y no pueden quitarle a Windows combinaciones como Ctrl+C o Alt+F4.
+- Una regla no puede vigilar la carpeta de la propia aplicación (se dispararía a sí misma sin parar).
+- Las contraseñas deben tener al menos 4 caracteres, para que los registros puedan ocultarlas. También se ocultan cuando aparecen codificadas (en una URL, en base64 o dentro de un JSON).
+
+Cómo avisar de un fallo de seguridad: `SECURITY.md`.
 
 
 ## Licencias y venta
@@ -66,6 +73,7 @@ Cuando el usuario cierra la ventana, la aplicación sigue en la bandeja, así qu
 - La clave queda ligada a ese ordenador, pero tolera cambios pequeños (por ejemplo, cambiar el disco).
 - Cada plan tiene límites: número de reglas activas, número de tipos de acción distintos y ejecuciones al día. Se cambian en `tools/license-issuer/issue.py`.
 - Si se manipula el reloj del ordenador para alargar la prueba, la aplicación pasa a **modo solo lectura** durante 7 días.
+- La fecha de inicio de la prueba se guarda también en el registro de Windows (`HKCU\Software\SuperIFTTT`), y el desinstalador no la borra: desinstalar o borrar la carpeta de datos no da otros 14 días. Es una barrera para el usuario normal, no para alguien que edite el registro a mano.
 
 Cómo crear las claves y emitir licencias está explicado en `tools/license-issuer/README.md`. La clave **privada** no debe entrar nunca en el repositorio: quien la tenga puede generar licencias.
 

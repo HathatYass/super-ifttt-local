@@ -134,7 +134,7 @@ class RunScriptPlugin(ActionPlugin):
             "additionalProperties": False,
             "properties": {
                 "script_path": {"type": "string", "title": "Script (.ps1, .bat, .cmd, .py)", "minLength": 3,
-                                "maxLength": 4096, "x-widget": "file"},
+                                "maxLength": 4096, "x-widget": "file", "x-no-template": True},
                 "arguments": {"type": "string", "title": "Argumentos (uno por línea)", "maxLength": 30000,
                               "x-multiline": True},
                 "working_dir": {"type": "string", "title": "Carpeta de trabajo", "maxLength": 4096,

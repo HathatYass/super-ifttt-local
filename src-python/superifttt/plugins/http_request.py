@@ -27,7 +27,8 @@ class HttpRequestPlugin(ActionPlugin):
             "additionalProperties": False,
             "properties": {
                 "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "title": "Método", "default": "GET"},
-                "url": {"type": "string", "title": "URL", "pattern": "^https?://", "maxLength": 2048},
+                "url": {"type": "string", "title": "URL", "pattern": "^https?://", "maxLength": 2048,
+                        "x-template": "path-only"},
                 "headers": {"type": "object", "additionalProperties": {"type": "string"}, "maxProperties": 30,
                             "title": "Cabeceras"},
                 "json_body": {"title": "Cuerpo JSON"},

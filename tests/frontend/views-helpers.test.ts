@@ -42,12 +42,13 @@ describe('contraseñas', () => {
   ];
 
   it('validación del formulario', () => {
-    const ok = { kind: 'smtp' as const, name: 'nuevo', label: 'Nuevo', value: 'pw' };
+    const ok = { kind: 'smtp' as const, name: 'nuevo', label: 'Nuevo', value: 'pw-1' };
     expect(validateSecretForm(ok, existing, null).size).toBe(0);
     expect(validateSecretForm({ ...ok, name: 'oficina' }, existing, null).get('name')).toBe('secrets.err.exists');
     expect(validateSecretForm({ ...ok, name: 'oficina' }, existing, 'secret://smtp/oficina').size).toBe(0); // reemplazar
     expect(validateSecretForm({ ...ok, name: 'Con Espacios' }, existing, null).get('name')).toBe('secrets.err.name_format');
     expect(validateSecretForm({ ...ok, value: '' }, existing, null).get('value')).toBe('common.required');
+    expect(validateSecretForm({ ...ok, value: 'abc' }, existing, null).get('value')).toBe('secrets.err.value_short');
     expect(validateSecretForm({ ...ok, value: 'é'.repeat(4097) }, existing, null).get('value')).toBe('secrets.err.value_long'); // bytes, no caracteres
     expect(validateSecretForm({ ...ok, label: ' ' }, existing, null).get('label')).toBe('common.required');
   });

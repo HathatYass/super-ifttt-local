@@ -316,7 +316,7 @@ Alcance:
 Alcance:
 - Interfaz en inglés completa.
 - OCR de PDF escaneado (S-11).
-- Copia de `trial_started_at` en HKCU (S-10).
+- ~~Copia de `trial_started_at` en HKCU (S-10).~~ Hecho en el MVP (§11).
 - Exportar e importar reglas (JSON sin secretos, solo referencias).
 - Arrastrar pasos.
 - Botón «Probar paso» (`plugin.test`).
@@ -391,18 +391,35 @@ No hay un Windows en este entorno, así que la verificación en Windows está au
 
 Tesseract se prepara con `scripts/fetch_vendor.ps1`: versión 5.4.0 y `tessdata_fast` fijados por SHA256, extraído con 7-Zip sin instalarlo, solo `tesseract.exe` + sus 26 DLL (121 MB → ~28 MB comprimidos).
 
+## 11. Revisión de seguridad y blindaje
+
+Revisión completa del repositorio. Lo que se encontró y cómo queda:
+
+- **Guardar reglas peligrosas sin confirmación nativa.** Solo la interfaz avisaba. Ahora `save_rule` (Rust) pide al motor `rules.review_risk`, que devuelve los pasos con riesgo nuevos o cambiados (mover, renombrar, borrar o sobrescribir archivos; ejecutar scripts; SQLite en modo escritura), y muestra un diálogo de Windows antes de guardar. Si el paso no cambia, no vuelve a preguntar.
+- **Inyección por variables.** `{{trigger.file.name}}` viene del nombre de un archivo que cualquiera puede dejar en una carpeta compartida. El manifiesto marca los campos con `x-no-template` (SQL, ruta del script, servidor SMTP) o `x-template: "path-only"` (URL: variables solo tras el dominio, para que un token no se mande a otro servidor). El motor lo comprueba al guardar y otra vez al ejecutar; el editor oculta el selector de variables en esos campos y avisa antes de guardar.
+- **ReDoS en la condición «coincide con».** Patrones de más de 200 caracteres, grupos repetidos que contienen repeticiones o alternativas, y referencias `\1` se rechazan al guardar y nunca se evalúan; el texto se corta a 2000 caracteres.
+- **Atajos de teclado.** Deben llevar Ctrl, Alt o Win y una sola tecla (letra, número o F1–F24); se rechazan los del sistema (Ctrl+C/V/X/Z, Alt+F4, Win+L…) y el de la propia app.
+- **Bucles con «Llega un archivo».** No se puede vigilar la carpeta de datos ni la de instalación (ni una carpeta superior si la vigilancia es recursiva).
+- **Tareas de fondo frágiles.** La purga del historial y la comprobación de la licencia morían para siempre tras un error puntual (p. ej. base de datos bloqueada). Ahora registran el error y siguen.
+- **Secretos.** Mínimo 4 caracteres en Rust, motor e interfaz (por debajo el redactor no puede ocultarlos). El redactor oculta también las formas URL, base64 y JSON del valor.
+- **Prueba de 14 días (S-10).** La fecha se copia en `HKCU\Software\SuperIFTTT\TrialStartedAt`; gana la más antigua y cada copia repara a la otra. El desinstalador no la borra. Las pruebas automáticas la desactivan con `SUPERIFTTT_TEST_NO_TRIAL_MARKER=1`, que el ejecutable compilado ignora.
+- **Ajustes.** El motor valida también el valor (no solo la clave), por si algo llega sin pasar por Rust. `query_logs` valida `executionId`.
+- **CI y repositorio.** `permissions: contents: read`; todas las acciones fijadas por SHA; `persist-credentials: false`; Dependabot semanal (acciones, npm, pip, cargo); `SECURITY.md` con avisos privados.
+
+Revisado sin hallazgos: CSP y capacidades de Tauri, lista blanca de comandos, SQL siempre parametrizado (también los `LIKE`), la interfaz no usa `{@html}`, `innerHTML` ni `eval`, la política de rutas de los plugins, y la clave privada de licencias fuera del repositorio.
+
 ## Verificación realizada en esta entrega
 
 | Comprobación | Resultado |
 |---|---|
-| `pytest` (unitarias + integración, motor como proceso real, plugins contra archivos/SQLite/procesos/SMTP con TLS reales) | **207** ✅ (+ 3 que solo corren en Windows) |
+| `pytest` (unitarias + integración, motor como proceso real, plugins contra archivos/SQLite/procesos/SMTP con TLS reales) | **242** ✅ en Linux; en el CI de Windows corren además las de `tests/python/windows/` (W-01…W-09) |
 | `ruff check` (motor, pruebas, emisor de licencias) | limpio ✅ |
 | `python -m superifttt --self-test` | todo OK ✅ |
 | Emisor de licencias → `LicenseManager` (ida y vuelta real Ed25519) | ✅ (en las pruebas de licencias) |
 | `svelte-check` | 0 errores, 0 avisos ✅ |
-| `vitest` (modelo del editor, lógica de pantallas, design-lint) | **79/79** ✅ |
+| `vitest` (modelo del editor, lógica de pantallas, design-lint) | **80/80** ✅ |
 | Tipos de las pruebas E2E (`pnpm check:e2e`) | ✅ |
 | Playwright, UI en modo mock (editor, temas, 4 pantallas, 960 px, formularios de los 7 plugins) | **12/12** ✅ |
-| `cargo check` Linux y `cargo clippy -D warnings` para `x86_64-pc-windows-msvc` | sin avisos ✅ (solo la nota «GNU compiler» del recurso, al compilar en cruzado) |
-| Inno Setup / Nuitka / instalación real / E2E WebdriverIO | ⏳ automatizados en CI (§10); **no ejecutados** aquí: necesitan Windows |
-| Credential Manager, watchdog por HANDLE, `machine_id` por CIM, Tesseract real, Papelera, PowerShell/.bat | ⏳ con prueba escrita (`tests/python/windows/`), pendiente de ejecutar en Windows |
+| `cargo check` Linux y `cargo clippy -D warnings` para `x86_64-pc-windows-msvc` | sin avisos ✅; `cargo test` 2/2 (mensaje de confirmación) |
+| Inno Setup / Nuitka / instalación real / E2E WebdriverIO | En el CI de Windows: el motor compilado con Nuitka pasa su `--self-test`; instalador, instalación real y E2E en curso |
+| Credential Manager, watchdog por HANDLE, `machine_id` por CIM, Tesseract real, Papelera, PowerShell/.bat | ✅ en el CI de Windows (`tests/python/windows/`) |

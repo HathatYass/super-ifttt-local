@@ -57,6 +57,7 @@ export function validateSecretForm(f: SecretForm, existing: SecretRefInfo[], edi
   else if (!SECRET_REF_RE.test(buildSecretRef(f.kind, f.name))) errs.set('name', 'secrets.err.name_format');
   else if (!editingRef && existing.some((s) => s.ref === buildSecretRef(f.kind, f.name))) errs.set('name', 'secrets.err.exists');
   if (!f.value) errs.set('value', 'common.required');
+  else if ([...f.value].length < 4) errs.set('value', 'secrets.err.value_short');
   else if (new TextEncoder().encode(f.value).length > 8192) errs.set('value', 'secrets.err.value_long');
   return errs;
 }

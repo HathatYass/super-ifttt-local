@@ -53,7 +53,7 @@ class EmailSmtpPlugin(ActionPlugin):
             "additionalProperties": False,
             "properties": {
                 "host": {"type": "string", "title": "Servidor SMTP", "minLength": 3, "maxLength": 253,
-                         "pattern": "^[A-Za-z0-9.-]+$"},
+                         "pattern": "^[A-Za-z0-9.-]+$", "x-no-template": True},
                 "port": {"type": "integer", "title": "Puerto", "minimum": 1, "maximum": 65535, "default": 587},
                 "security": {"enum": ["starttls", "ssl"], "title": "Cifrado", "default": "starttls",
                              "x-enum-labels": {"starttls": "STARTTLS (puerto 587)", "ssl": "SSL/TLS (puerto 465)"}},

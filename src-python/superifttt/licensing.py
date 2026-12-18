@@ -193,6 +193,57 @@ class SettingsStore(Protocol):
     def delete(self, key: str) -> None: ...
 
 
+class TrialMarker(Protocol):
+    """Segunda copia de la fecha de inicio de la prueba, fuera de la base de datos."""
+    def get(self) -> int | None: ...
+    def set(self, started_ms: int) -> None: ...
+
+
+class NullTrialMarker:
+    def get(self) -> int | None:
+        return None
+
+    def set(self, started_ms: int) -> None:
+        pass
+
+
+class WindowsTrialMarker:
+    """HKCU → Software → SuperIFTTT → TrialStartedAt (REG_QWORD). El desinstalador NO lo borra:
+    reinstalar o borrar %APPDATA% no reinicia los 14 días. Es una barrera para el usuario
+    normal, no contra alguien que edite el registro (S-10)."""
+    KEY = r"Software\SuperIFTTT"
+    VALUE = "TrialStartedAt"
+
+    def get(self) -> int | None:
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
+                v, kind = winreg.QueryValueEx(k, self.VALUE)
+        except OSError:
+            return None
+        return int(v) if kind == winreg.REG_QWORD and int(v) > 0 else None
+
+    def set(self, started_ms: int) -> None:
+        import winreg
+        try:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
+                winreg.SetValueEx(k, self.VALUE, 0, winreg.REG_QWORD, int(started_ms))
+        except OSError:
+            log.warning("no se pudo guardar la copia de la fecha de prueba en el registro")
+
+
+def _is_compiled() -> bool:
+    return "__compiled__" in globals()  # Nuitka lo define en los módulos compilados
+
+
+def default_trial_marker() -> TrialMarker:
+    # Las pruebas desde el código fuente pueden desactivarlo para no tocar el registro real;
+    # el ejecutable que se entrega al cliente ignora la variable.
+    if os.environ.get("SUPERIFTTT_TEST_NO_TRIAL_MARKER") == "1" and not _is_compiled():
+        return NullTrialMarker()
+    return WindowsTrialMarker() if sys.platform == "win32" else NullTrialMarker()
+
+
 class LicenseManager:
     def __init__(
         self,
@@ -202,8 +253,10 @@ class LicenseManager:
         clock_ms: Callable[[], int] = lambda: int(time.time() * 1000),
         monotonic: Callable[[], float] = time.monotonic,
         components_provider: Callable[[], dict[str, str]] = collect_machine_components,
+        trial_marker: TrialMarker | None = None,
     ) -> None:
         self._settings = settings
+        self._trial_marker = trial_marker if trial_marker is not None else default_trial_marker()
         self._pem = public_key_pem
         self._clock_ms = clock_ms
         self._monotonic = monotonic
@@ -302,12 +355,7 @@ class LicenseManager:
                                      exp_ms, reason="license_expired")
             return LicenseStatus(LicenseMode.LICENSED, claims["plan"], limits, claims.get("name"), exp_ms)
 
-        started = self._settings.get("trial_started_at")
-        if started is None:
-            # SUPUESTO S-10: v1 añade una copia en HKCU\Software\SuperIFTTT para que
-            # borrar la base de datos no reinicie la prueba.
-            started = now_ms
-            self._settings.set("trial_started_at", started)
+        started = self._trial_started_at(now_ms)
         end = int(started) + TRIAL_DAYS * DAY_MS
         days_left = max(0, -(-(end - now_ms) // DAY_MS))  # techo
         if now_ms >= end:
@@ -315,6 +363,18 @@ class LicenseManager:
                                  trial_days_left=0, reason="trial_expired")
         return LicenseStatus(LicenseMode.TRIAL, "trial", TRIAL_LIMITS, expires_at_ms=end,
                              trial_days_left=days_left)
+
+    def _trial_started_at(self, now_ms: int) -> int:
+        """La fecha más antigua entre la base de datos y el registro (S-10): borrar uno de
+        los dos no reinicia la prueba, y ambas copias se reparan solas."""
+        in_db = self._settings.get("trial_started_at")
+        candidates = [int(v) for v in (in_db, self._trial_marker.get()) if v is not None and int(v) > 0]
+        started = min(candidates) if candidates else now_ms
+        if in_db is None or int(in_db) != started:
+            self._settings.set("trial_started_at", started)
+        if self._trial_marker.get() != started:
+            self._trial_marker.set(started)
+        return started
 
     def _decode(self, token: str) -> dict[str, Any]:
         try:

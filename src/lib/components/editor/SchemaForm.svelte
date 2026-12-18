@@ -86,11 +86,13 @@
           {#if pathWidget(k, s)}
             <button type="button" class="btn" onclick={() => browse(k, pathWidget(k, s)!)}>{t('editor.pick')}</button>
           {/if}
-          <select class="select vars" aria-label={t('editor.insert_var')} value=""
-            onchange={(e) => { if (e.currentTarget.value) insertVar(k, e.currentTarget.value); e.currentTarget.value = ''; }}>
-            <option value="">{'{{ }}'}</option>
-            {#each vars as v (v.path)}<option value={v.path}>{varLabel(v)}</option>{/each}
-          </select>
+          {#if !s['x-no-template']}
+            <select class="select vars" aria-label={t('editor.insert_var')} value=""
+              onchange={(e) => { if (e.currentTarget.value) insertVar(k, e.currentTarget.value); e.currentTarget.value = ''; }}>
+              <option value="">{'{{ }}'}</option>
+              {#each vars as v (v.path)}<option value={v.path}>{varLabel(v)}</option>{/each}
+            </select>
+          {/if}
         </div>
       {:else}
         <textarea {id} class="textarea" value={params[k] === undefined ? '' : JSON.stringify(params[k], null, 2)}

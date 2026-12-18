@@ -54,7 +54,7 @@ def test_params_validation_lists_paths():
 
 
 @pytest.mark.parametrize(("raw", "norm"), [
-    ("Alt+Ctrl+F", "ctrl+alt+f"), ("CommandOrControl+Shift+1", "ctrl+shift+1"), ("win+e", "super+e"),
+    ("Alt+Ctrl+F", "ctrl+alt+f"), ("CommandOrControl+Shift+1", "ctrl+shift+1"), ("win+k", "super+k"),
 ])
 def test_accelerator_normalization(raw, norm):
     assert normalize_accelerator(raw) == norm

@@ -133,12 +133,16 @@ fn require_secret_ref(v: &str) -> CmdResult<()> {
 }
 
 async fn confirm_destructive(app: &AppHandle, title: &str, message: &str) -> bool {
+    confirm_native(app, title, message, "Eliminar").await
+}
+
+async fn confirm_native(app: &AppHandle, title: &str, message: &str, ok_label: &str) -> bool {
     let (tx, rx) = oneshot::channel();
     app.dialog()
         .message(message)
         .title(title)
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("Eliminar".into(), "Cancelar".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(ok_label.into(), "Cancelar".into()))
         .show(move |ok| {
             let _ = tx.send(ok);
         });
@@ -209,7 +213,12 @@ pub struct SaveRuleArgs {
 }
 
 #[tauri::command]
-pub async fn save_rule(sidecar: Sidecar<'_>, args: SaveRuleArgs) -> CmdResult {
+pub async fn save_rule(
+    app: AppHandle,
+    sidecar: Sidecar<'_>,
+    gate: State<'_, ConfirmGate>,
+    args: SaveRuleArgs,
+) -> CmdResult {
     if let Some(id) = &args.id {
         require_uuid("id", id)?;
     }
@@ -225,6 +234,21 @@ pub async fn save_rule(sidecar: Sidecar<'_>, args: SaveRuleArgs) -> CmdResult {
     if let Some(rev) = args.expected_revision {
         require_range("expectedRevision", rev, 1, i64::MAX)?;
     }
+    // Acciones que borran o mueven archivos, ejecutan scripts o escriben en bases de datos:
+    // si son nuevas o han cambiado, confirmación nativa. La interfaz web no puede saltársela.
+    let _guard = gate.0.lock().await;
+    let review = sidecar
+        .call(
+            "rules.review_risk",
+            json!({ "id": args.id, "definition": args.definition }),
+            DEFAULT_TIMEOUT,
+        )
+        .await?;
+    if let Some(msg) = risk_message(args.name.trim(), &review) {
+        if !confirm_native(&app, "Confirmar acciones con riesgo", &msg, "Guardar").await {
+            return Err(AppError::cancelled());
+        }
+    }
     let params = json!({
         "id": args.id,
         "name": args.name.trim(),
@@ -233,6 +257,40 @@ pub async fn save_rule(sidecar: Sidecar<'_>, args: SaveRuleArgs) -> CmdResult {
         "expected_revision": args.expected_revision,
     });
     Ok(sidecar.call("rules.save", params, DEFAULT_TIMEOUT).await?)
+}
+
+/// Texto del diálogo a partir de la respuesta de `rules.review_risk`; `None` si no hay riesgo.
+fn risk_message(rule_name: &str, review: &Value) -> Option<String> {
+    let items = review.get("risky")?.as_array()?;
+    if items.is_empty() {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for it in items.iter().take(8) {
+        let name = it.get("name").and_then(Value::as_str).unwrap_or("acción");
+        let summary: String = it
+            .get("summary")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(160)
+            .collect();
+        lines.push(if summary.is_empty() {
+            format!("• {name}")
+        } else {
+            format!("• {name}: {summary}")
+        });
+    }
+    if items.len() > 8 {
+        lines.push(format!("• … y {} más", items.len() - 8));
+    }
+    let rule: String = rule_name.chars().filter(|c| !c.is_control()).take(120).collect();
+    Some(format!(
+        "La regla «{rule}» hará cambios que no se deshacen solos:\n\n{}\n\n\
+         Se ejecutarán sin preguntar cada vez que se cumpla la regla. ¿Guardar?",
+        lines.join("\n")
+    ))
 }
 
 #[tauri::command]
@@ -336,6 +394,9 @@ pub async fn query_logs(sidecar: Sidecar<'_>, args: LogQueryArgs) -> CmdResult {
     }
     if let Some(t) = &args.text {
         require_len("text", t, 1, 200)?;
+    }
+    if let Some(e) = args.execution_id {
+        require_range("executionId", e, 1, i64::MAX)?;
     }
     if let (Some(s), Some(u)) = (args.since_ms, args.until_ms) {
         if s > u {
@@ -446,8 +507,9 @@ pub async fn set_secret(sidecar: Sidecar<'_>, args: SetSecretArgs) -> CmdResult 
     require_secret_ref(&args.reference)?;
     require_one_of("kind", &args.kind, &["smtp", "http", "sqlite", "generic"])?;
     require_len("label", &args.label, 1, 80)?;
-    if args.value.is_empty() || args.value.len() > MAX_SECRET_BYTES {
-        return Err(AppError::validation("value: vacío o mayor de 8 KB"));
+    // Mínimo 4 caracteres: por debajo, el motor no podría ocultarlo en los registros.
+    if args.value.chars().count() < 4 || args.value.len() > MAX_SECRET_BYTES {
+        return Err(AppError::validation("value: menos de 4 caracteres o mayor de 8 KB"));
     }
     Ok(sidecar
         .call(
@@ -625,4 +687,29 @@ pub async fn sync_autostart(app: &AppHandle) -> CmdResult<()> {
         r.map_err(|e| AppError::validation(format!("autoarranque: {e}")))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn risk_message_only_when_risky() {
+        assert!(risk_message("R", &json!({ "risky": [] })).is_none());
+        assert!(risk_message("R", &json!({})).is_none());
+        let review = json!({ "risky": [
+            { "name": "Ejecutar script", "summary": "ejecuta C:\\s\\x.ps1\u{7}" }
+        ]});
+        let msg = risk_message("Copia\nnoche", &review).unwrap();
+        assert!(msg.contains("«Copianoche»"));
+        assert!(msg.contains("• Ejecutar script: ejecuta C:\\s\\x.ps1\n"));
+        assert!(!msg.contains('\u{7}'));
+    }
+
+    #[test]
+    fn risk_message_caps_the_list() {
+        let items: Vec<Value> = (0..12).map(|i| json!({ "name": format!("A{i}") })).collect();
+        let msg = risk_message("R", &json!({ "risky": items })).unwrap();
+        assert!(msg.contains("• A7") && !msg.contains("• A8") && msg.contains("… y 4 más"));
+    }
 }

@@ -1,12 +1,15 @@
 """Fixtures compartidas: BD temporal, registro de plugins falsos, motor completo sin Windows."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Las pruebas no tocan la copia real de la fecha de prueba en HKCU (la heredan los procesos hijos).
+os.environ["SUPERIFTTT_TEST_NO_TRIAL_MARKER"] = "1"
 
 from superifttt.db import Database  # noqa: E402
 from superifttt.plugin_registry import PluginRegistry  # noqa: E402

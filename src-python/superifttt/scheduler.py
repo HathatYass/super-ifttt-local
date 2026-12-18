@@ -22,6 +22,7 @@ import asyncio
 import fnmatch
 import logging
 import os
+import re
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping
@@ -53,17 +54,37 @@ class TriggerEvent:
 FireFn = Callable[[str, TriggerEvent], Awaitable[Any]]
 
 
+_KEY_RE = re.compile(r"^([a-z0-9]|f([1-9]|1[0-9]|2[0-4]))$")
+# Atajos que una regla NO puede capturar: se registran para TODO el sistema, así que
+# «ctrl+c» dejaría al usuario sin copiar en ninguna aplicación.
+RESERVED_ACCELERATORS = frozenset({
+    *(f"ctrl+{k}" for k in "acvxzyspfnowtrhgbiu"),
+    *(f"ctrl+shift+{k}" for k in "nstz"),
+    "alt+f4", "ctrl+f4", "ctrl+alt+space",  # cerrar ventana; atajo propio de la app
+    *(f"super+{k}" for k in "deilrstuvx"),
+    "ctrl+alt+delete",
+})
+
+
 def normalize_accelerator(raw: str) -> str:
-    """'Alt+Ctrl+F' → 'ctrl+alt+f'. Mismo formato que acepta Shortcut::from_str."""
+    """'Alt+Ctrl+F' → 'ctrl+alt+f'. Mismo formato que acepta Shortcut::from_str.
+
+    Exige Ctrl, Alt o Win (Mayús sola rompería escribir mayúsculas), una sola tecla
+    (letra, número o F1–F24) y que no sea un atajo reservado del sistema o de la app."""
     order = ["ctrl", "alt", "shift", "super"]
     aliases = {"control": "ctrl", "cmd": "super", "meta": "super", "win": "super",
                "commandorcontrol": "ctrl", "option": "alt"}
     parts = [aliases.get(p.strip().lower(), p.strip().lower()) for p in raw.split("+") if p.strip()]
     mods = sorted({p for p in parts if p in order}, key=order.index)
     keys = [p for p in parts if p not in order]
-    if len(keys) != 1 or not mods:
-        raise ValueError("el atajo necesita al menos un modificador y exactamente una tecla")
-    return "+".join([*mods, keys[0]])
+    if len(keys) != 1 or not (set(mods) & {"ctrl", "alt", "super"}):
+        raise ValueError("el atajo necesita Ctrl, Alt o Win y exactamente una tecla")
+    if not _KEY_RE.match(keys[0]):
+        raise ValueError("tecla no admitida: usa una letra, un número o F1–F24")
+    accel = "+".join([*mods, keys[0]])
+    if accel in RESERVED_ACCELERATORS:
+        raise ValueError(f"{accel} está reservado (Windows u otras aplicaciones lo usan)")
+    return accel
 
 
 def validate_trigger(trigger_type: str, config: Mapping[str, Any]) -> None:

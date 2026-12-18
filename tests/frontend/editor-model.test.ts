@@ -95,6 +95,19 @@ describe('validación', () => {
     expect(e.get('actions/a1/to')).toBe('editor.err.required');
     expect(e.get('actions/a1/smtp_password')).toBe('editor.err.secret_plain');
   });
+  it('variables {{…}} prohibidas en campos peligrosos (igual que el motor)', () => {
+    const sql: PluginManifest = { ...mail, id: 'sqlite_query', params_schema: { type: 'object', required: [], properties: {
+      sql: { type: 'string', 'x-no-template': true }, url: { type: 'string', 'x-template': 'path-only' } } } };
+    const MM = new Map([[sql.id, sql]]);
+    const d = newDefinition('manual'); addStep(d, sql);
+    d.actions[0]!.params = { sql: "DELETE FROM t WHERE n='{{trigger.x}}'", url: 'https://{{trigger.x}}.com/a' };
+    let e = validate('x', d, MM);
+    expect(e.get('actions/a1/sql')).toBe('editor.err.no_template');
+    expect(e.get('actions/a1/url')).toBe('editor.err.template_host');
+    d.actions[0]!.params = { sql: 'SELECT 1 WHERE n = ?', url: 'https://api.example.com/a/{{trigger.x}}' };
+    e = validate('x', d, MM);
+    expect(e.has('actions/a1/sql') || e.has('actions/a1/url')).toBe(false);
+  });
   it('sin acciones', () => {
     expect(validate('x', newDefinition('manual'), M).get('actions')).toBe('editor.err.no_actions');
   });

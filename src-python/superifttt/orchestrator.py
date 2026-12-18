@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import logging.handlers
+import os
 import queue
 import sys
 import threading
@@ -40,7 +42,7 @@ from superifttt import db as dbmod
 from superifttt.licensing import LicenseError, LicenseManager
 from superifttt.parent_watchdog import ParentWatchdog
 from superifttt.plugin_registry import PluginRegistry
-from superifttt.redaction import RedactionFilter, Redactor
+from superifttt.redaction import MIN_SECRET_LEN, RedactionFilter, Redactor
 from superifttt.rpc_transport import (
     APP_CONFLICT,
     APP_LICENSE_LIMIT,
@@ -264,6 +266,7 @@ class Orchestrator:
             "rules.list": self.m_rules_list,
             "rules.get": self.m_rules_get,
             "rules.save": self.m_rules_save,
+            "rules.review_risk": self.m_rules_review_risk,
             "rules.delete": self.m_rules_delete,
             "rules.set_enabled": self.m_rules_set_enabled,
             "rules.run_now": self.m_rules_run_now,
@@ -366,19 +369,26 @@ class Orchestrator:
     async def _license_loop(self) -> None:
         while True:
             await asyncio.sleep(LICENSE_TICK_S)
-            before = self.license.status
-            after = self.license.tick()
-            if after != before:
-                self.transport.notify("license.changed", self._license_payload())  # type: ignore[union-attr]
+            try:
+                before = self.license.status
+                after = self.license.tick()
+                if after != before:
+                    self.transport.notify("license.changed", self._license_payload())  # type: ignore[union-attr]
+            except Exception:
+                # Un fallo puntual no debe parar la vigilancia de la licencia para siempre.
+                log.exception("fallo comprobando la licencia")
 
     async def _purge_loop(self) -> None:
         while True:
-            days = int(self.db.settings.get("logs_retention_days", 30))
-            cutoff = dbmod.now_ms() - days * 86_400_000
-            n_logs = self.db.logs.purge_older_than(cutoff)
-            n_execs = self.db.executions.purge_older_than(cutoff)
-            if n_logs or n_execs:
-                log.info("retención %d días: purgados %d registros y %d ejecuciones", days, n_logs, n_execs)
+            try:
+                days = min(max(int(self.db.settings.get("logs_retention_days", 30)), 1), 365)
+                cutoff = dbmod.now_ms() - days * 86_400_000
+                n_logs = self.db.logs.purge_older_than(cutoff)
+                n_execs = self.db.executions.purge_older_than(cutoff)
+                if n_logs or n_execs:
+                    log.info("retención %d días: purgados %d registros y %d ejecuciones", days, n_logs, n_execs)
+            except Exception:
+                log.exception("fallo purgando el historial")  # p. ej. base de datos bloqueada; se reintenta
             await asyncio.sleep(PURGE_EVERY_S)
 
     # EngineEvents
@@ -454,6 +464,7 @@ class Orchestrator:
         if not isinstance(definition, dict) or not isinstance(description, str):
             raise RpcError(INVALID_PARAMS, "definition/description inválidos")
         errors = validate_definition(definition, self.plugins)
+        errors += self._watch_path_errors(definition)
         if errors:
             raise RpcError(APP_VALIDATION, "la regla no es válida", {"errors": errors[:50]})
 
@@ -542,11 +553,19 @@ class Orchestrator:
 
     async def m_settings_set(self, p: dict[str, Any]) -> dict[str, Any]:
         # Rust ya filtró la clave y el valor; aquí se repite la lista blanca.
-        allowed = {"ui_theme", "ui_language", "engine_max_concurrency", "logs_retention_days", "app_autostart"}
-        key = p.get("key")
-        if key not in allowed:
+        key, value = p.get("key"), p.get("value")
+        checks: dict[str, Callable[[Any], bool]] = {
+            "ui_theme": lambda v: v in ("office", "hacker"),
+            "ui_language": lambda v: v in ("es", "en"),
+            "engine_max_concurrency": lambda v: type(v) is int and 1 <= v <= 32,
+            "logs_retention_days": lambda v: type(v) is int and 1 <= v <= 365,
+            "app_autostart": lambda v: type(v) is bool,
+        }
+        if key not in checks:
             raise RpcError(INVALID_PARAMS, "clave no permitida")
-        self.db.settings.set(key, p.get("value"))
+        if not checks[key](value):
+            raise RpcError(INVALID_PARAMS, f"valor no válido para {key}")
+        self.db.settings.set(key, value)
         return {"settings": self.db.settings.public()}
 
     # ───────────────────────────── licencia ─────────────────────────────
@@ -578,11 +597,80 @@ class Orchestrator:
     async def m_secrets_list(self, p: dict[str, Any]) -> dict[str, Any]:
         return {"secrets": self.db.secret_refs.list()}  # nunca valores
 
+    async def m_rules_review_risk(self, p: dict[str, Any]) -> dict[str, Any]:
+        """Pasos con acciones destructivas (borrar/mover archivos, ejecutar scripts…) que son
+        nuevos o han cambiado respecto a la versión guardada. El núcleo Rust lo consulta antes
+        de rules.save y pide confirmación con un diálogo nativo que la interfaz web no puede
+        saltarse."""
+        rule_id = self._str(p, "id", pattern=UUID_RE, optional=True)
+        definition = p.get("definition")
+        if not isinstance(definition, dict):
+            raise RpcError(INVALID_PARAMS, "definition inválida")
+        existing = self.db.rules.get(rule_id) if rule_id else None
+        old_steps = {}
+        if existing:
+            old_steps = {json.dumps(a, sort_keys=True) for a in (existing.get("definition") or {}).get("actions", [])
+                         if isinstance(a, dict)}
+        risky = []
+        for a in definition.get("actions") or []:
+            if not isinstance(a, dict):
+                continue
+            try:
+                manifest = self.plugins.get(str(a.get("plugin"))).manifest
+            except KeyError:
+                continue
+            if self._is_risky(manifest, a.get("params") or {}) and json.dumps(a, sort_keys=True) not in old_steps:
+                risky.append({"id": str(a.get("id", ""))[:40], "plugin": manifest.id,
+                              "name": manifest.name.get("es") or manifest.id,
+                              "summary": self._risk_summary(manifest.id, a.get("params") or {})})
+        return {"risky": risky[:20]}
+
+    @staticmethod
+    def _is_risky(manifest: Any, params: dict[str, Any]) -> bool:
+        if manifest.id == "files":  # copiar sin sobrescribir, listar o comprobar no destruye nada
+            return params.get("operation") in ("move", "rename", "delete") or params.get("on_conflict") == "replace"
+        if manifest.id == "sqlite_query":
+            return params.get("mode") == "write"
+        return bool(manifest.destructive)
+
+    @staticmethod
+    def _risk_summary(plugin_id: str, params: dict[str, Any]) -> str:
+        def s(k: str) -> str:
+            return str(params.get(k, ""))[:200]
+        if plugin_id == "run_script":
+            return f"ejecuta {s('script_path')}"
+        if plugin_id == "files":
+            return f"{s('operation')} {s('source')}" + (f" → {s('destination')}" if params.get("destination") else "")
+        if plugin_id == "sqlite_query":
+            return f"{s('mode') or 'read'} en {s('db_path')}"
+        return ""
+
+    def _watch_path_errors(self, definition: dict[str, Any]) -> list[str]:
+        """Vigilar la carpeta de datos o la de instalación crearía bucles (cada escritura de la
+        base de datos o del registro dispararía la regla) y expondría archivos internos."""
+        trig = definition.get("trigger") or {}
+        if trig.get("type") != "file_watch":
+            return []
+        raw = str((trig.get("config") or {}).get("path", ""))
+        try:
+            watched = Path(os.path.realpath(raw))
+        except (OSError, ValueError):
+            return ["trigger/config/path: ruta no válida"]
+        if not watched.is_absolute():
+            return ["trigger/config/path: debe ser una ruta completa (p. ej. C:\\Facturas)"]
+        for internal in (self.paths.data_dir, self.paths.resources_dir):
+            inner = Path(os.path.realpath(internal))
+            recursive = bool((trig.get("config") or {}).get("recursive", False))
+            if watched == inner or inner in watched.parents or (recursive and watched in inner.parents):
+                return ["trigger/config/path: no se puede vigilar la carpeta de la propia aplicación"]
+        return []
+
     async def m_secrets_set(self, p: dict[str, Any]) -> dict[str, Any]:
         raw_ref = self._str(p, "ref", pattern=SECRET_REF_RE.pattern, max_len=110)
         value = p.get("value")
-        if not isinstance(value, str) or not value or len(value) > 8192:
-            raise RpcError(INVALID_PARAMS, "valor de secreto inválido")
+        if not isinstance(value, str) or len(value) < MIN_SECRET_LEN or len(value) > 8192:
+            # Por debajo de MIN_SECRET_LEN el Redactor no podría ocultarlo en los registros.
+            raise RpcError(INVALID_PARAMS, f"la contraseña debe tener entre {MIN_SECRET_LEN} y 8192 caracteres")
         ref = SecretRef.parse(raw_ref)  # type: ignore[arg-type]
         self.redactor.register(value)
         await asyncio.to_thread(self.secrets.set, ref, value)

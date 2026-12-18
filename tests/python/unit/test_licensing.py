@@ -42,6 +42,17 @@ def keys():
     return priv, pub
 
 
+class MemMarker:
+    def __init__(self):
+        self.v = None
+
+    def get(self):
+        return self.v
+
+    def set(self, ms):
+        self.v = ms
+
+
 @pytest.fixture
 def env(keys):
     clock, store = Clock(), Store()
@@ -49,7 +60,9 @@ def env(keys):
 
     def mk():
         return LicenseManager(store, public_key_pem=keys[1], clock_ms=clock,
-                              monotonic=lambda: clock.mono, components_provider=lambda: dict(comps))
+                              monotonic=lambda: clock.mono, components_provider=lambda: dict(comps),
+                              trial_marker=marker)
+    marker = MemMarker()
     return clock, store, comps, mk
 
 
@@ -185,3 +198,23 @@ def test_business_plan_unlimited(env, keys):
     m = env[3]()
     m.activate(token(keys, plan="business"))
     assert m.rule_block_reason(10_000, 500) is None and m.execution_block_reason(10**9) is None
+
+
+def test_trial_survives_deleting_the_database(env):
+    """S-10: la fecha vive también en el registro; gana la más antigua."""
+    clock, store, comps, mk = env
+    mk().evaluate()
+    clock.ms += 15 * 86_400_000
+    store.clear()  # el usuario borra %APPDATA%\\SuperIFTTT
+    st = mk().evaluate()
+    assert st.mode is LicenseMode.EXPIRED and st.reason == "trial_expired"
+    assert store["trial_started_at"] == T0  # la base de datos se repara sola
+
+
+def test_trial_marker_repaired_from_database(env, keys):
+    clock, store, comps, _ = env
+    store["trial_started_at"] = T0
+    m = MemMarker()
+    LicenseManager(store, public_key_pem=keys[1], clock_ms=clock, monotonic=lambda: clock.mono,
+                   components_provider=lambda: dict(MID), trial_marker=m).evaluate()
+    assert m.v == T0
