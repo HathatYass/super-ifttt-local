@@ -53,9 +53,13 @@ $app = Start-Process "$Dir\SuperIFTTT.exe" -PassThru
 Check "el motor arranca como hijo de la app" {
   Wait-Until 30 { Engine-Procs | Where-Object { $_.ParentProcessId -eq $app.Id } } }
 Check "la app crea %APPDATA%\SuperIFTTT\superifttt.db" { Wait-Until 30 { Test-Path "$DataDir\superifttt.db" } }
-Check "ninguna ventana de consola para el motor" {
-  -not (Get-Process -Name conhost -ErrorAction SilentlyContinue |
-        Where-Object { $_.Parent -and $_.Parent.Id -in (Engine-Procs).ProcessId }) }
+# Con CREATE_NO_WINDOW Windows sigue creando un conhost.exe, pero sin ventana: lo que se
+# comprueba es que ni el motor ni su conhost tengan una ventana visible.
+Check "ninguna ventana de consola visible para el motor" {
+  $ids = @((Engine-Procs).ProcessId)
+  $visible = Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.MainWindowHandle -ne 0 -and ($_.Id -in $ids -or ($_.ProcessName -eq "conhost" -and $_.Parent -and $_.Parent.Id -in $ids)) }
+  -not $visible }
 Start-Sleep 3
 Check "la app sigue viva tras arrancar" { -not $app.HasExited }
 
