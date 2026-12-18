@@ -252,11 +252,14 @@ def test_nonzero_exit_fails_with_stderr(py_services, work):
 
 def test_timeout_kills_the_whole_process_tree(py_services, work):
     marker = work / "nieto-vivo.txt"
+    # La ruta va por argv y con repr: en Windows contiene «\\U…», que dentro de código Python
+    # sería un escape inválido.
     s = _script(work, "cuelga.py", f"""
         import subprocess, sys, time
+        MARKER = {str(marker)!r}
         # Un hijo que sobreviviría si solo se matara al intérprete.
         subprocess.Popen([sys.executable, "-c",
-            "import time, pathlib; time.sleep(3); pathlib.Path(r'{marker}').write_text('vivo')"])
+            "import sys, time, pathlib; time.sleep(3); pathlib.Path(sys.argv[1]).write_text('vivo')", MARKER])
         time.sleep(60)
     """)
     t0 = time.monotonic()
