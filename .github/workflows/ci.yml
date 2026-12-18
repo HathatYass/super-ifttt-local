@@ -163,6 +163,15 @@ jobs:
             try { $r = Invoke-RestMethod http://127.0.0.1:9229/json/version -TimeoutSec 2; $r | Format-List; $ok = $true; break } catch {}
           }
           Get-ChildItem -Recurse "$env:LOCALAPPDATA\es.superifttt.local" -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          Write-Host "--- ventana: '$((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)'"
+          Write-Host "--- procesos hijos de la app (y sus argumentos):"
+          $all = Get-CimInstance Win32_Process
+          foreach ($c in ($all | Where-Object ParentProcessId -eq $p.Id)) {
+            Write-Host "$($c.Name): $($c.CommandLine)"
+            foreach ($g in ($all | Where-Object ParentProcessId -eq $c.ProcessId)) { Write-Host "   $($g.Name): $($g.CommandLine)" }
+          }
+          Write-Host "--- registro de la app:"
+          Get-ChildItem -Recurse $env:SUPERIFTTT_DATA_DIR -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           if (-not $ok) { throw "WebView2 no abrió el puerto de depuración" }
       - name: E2E (WebdriverIO + tauri-driver)
