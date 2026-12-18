@@ -144,6 +144,27 @@ jobs:
           Expand-Archive "$dir.zip" $dir -Force
           & "$dir\msedgedriver.exe" --version
           "EDGEDRIVER_EXE=$dir\msedgedriver.exe" >> $env:GITHUB_ENV
+      # Diagnóstico: ¿la app empaquetada abre el puerto de depuración de WebView2 que necesita
+      # msedgedriver? Si esto falla, el problema es la app; si pasa, es el driver.
+      - name: Diagnóstico WebView2 (puerto de depuración)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-Process SuperIFTTT, superifttt-engine -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, Path
+          $stage = "build\diag"; New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item build\app\SuperIFTTT.exe $stage; Copy-Item -Recurse -Force build\engine "$stage\engine"
+          $env:SUPERIFTTT_DATA_DIR = Join-Path $env:RUNNER_TEMP "diag-data"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9229"
+          $p = Start-Process "$stage\SuperIFTTT.exe" -PassThru
+          $ok = $false
+          foreach ($i in 1..30) {
+            Start-Sleep 1
+            if ($p.HasExited) { Write-Host "la app terminó con código $($p.ExitCode)"; break }
+            try { $r = Invoke-RestMethod http://127.0.0.1:9229/json/version -TimeoutSec 2; $r | Format-List; $ok = $true; break } catch {}
+          }
+          Get-ChildItem -Recurse "$env:LOCALAPPDATA\es.superifttt.local" -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if (-not $ok) { throw "WebView2 no abrió el puerto de depuración" }
       - name: E2E (WebdriverIO + tauri-driver)
         shell: pwsh
         timeout-minutes: 20

@@ -24,6 +24,9 @@ export const config: WebdriverIO.Config = {
   hostname: '127.0.0.1',
   port: 4444,
   capabilities: [{
+    // WebdriverIO 9 pide WebDriver BiDi por defecto; tauri-driver/msedgedriver con WebView2
+    // solo hablan el protocolo clásico.
+    'wdio:enforceWebDriverClassic': true,
     // @ts-expect-error capacidad propia de tauri-driver
     'tauri:options': {
       // build\stage reproduce EXACTAMENTE la carpeta instalada ({app}): ver onPrepare.
