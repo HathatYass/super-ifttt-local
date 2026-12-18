@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-rule-enabled"
+description = "Enables the set_rule_enabled command without any pre-configured scope."
+commands.allow = ["set_rule_enabled"]
+
+[[permission]]
+identifier = "deny-set-rule-enabled"
+description = "Denies the set_rule_enabled command without any pre-configured scope."
+commands.deny = ["set_rule_enabled"]

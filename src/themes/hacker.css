@@ -1,0 +1,32 @@
+/* Rasgos del tema Hacker que no son solo tokens. Todo bajo html.hacker.
+   Recordatorio: radio 0, sombras sólidas sin blur, sin degradados, botones que BAJAN. */
+
+/* Cursor parpadeante tras el título de la app: terminal de los 90 */
+html.hacker .app-title::after {
+  content: '_';
+  color: var(--accent-primary);
+  animation: hacker-blink 1s steps(1) infinite;
+}
+@keyframes hacker-blink { 50% { opacity: 0; } }
+
+/* Etiquetas de bloque en pixel font y mayúsculas */
+html.hacker .block-label { font-family: var(--font-title); letter-spacing: 0.06em; }
+html.hacker .block-label::before { content: var(--block-label-prefix); color: inherit; }
+
+/* Inputs de terminal: texto neón al enfocar */
+html.hacker .input:focus, html.hacker .textarea:focus { color: var(--accent-primary); caret-color: var(--accent-primary); }
+
+/* Los paneles proyectan la sombra sólida; los inputs no (ruido visual) */
+html.hacker .input, html.hacker .select, html.hacker .textarea { box-shadow: none; }
+
+/* Chips: borde neón tenue en vez de marrón */
+html.hacker .chip { border-color: var(--border); color: var(--accent-primary); }
+
+/* Selección de fila: barra lateral neón, sin redondeo */
+html.hacker .is-selected { box-shadow: inset 4px 0 0 var(--accent-primary); }
+
+/* Píxeles nítidos para iconos y fuente pixel */
+html.hacker .glyph { font-family: var(--font-mono); image-rendering: pixelated; }
+
+/* Silkscreen es muy ancha: el nombre de la regla baja un escalón para no cortarse */
+html.hacker .name-input { font-size: var(--text-xl); }

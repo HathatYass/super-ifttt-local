@@ -1,0 +1,45 @@
+[package]
+name = "super-ifttt-local"
+version = "0.1.0"
+description = "Super IFTTT Local — automatizador de escritorio 100 % local"
+edition = "2021"
+rust-version = "1.80"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# La bandeja del sistema está en el núcleo de Tauri v2 (feature "tray-icon").
+# NO existe "tauri-plugin-tray" en v2.
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"   # doble clic con la app en bandeja → mostrar ventana
+tauri-plugin-autostart = "2"         # HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+tauri-plugin-dialog = "2"            # diálogos nativos (archivo + confirmación destructiva)
+tauri-plugin-notification = "2"      # notificaciones del sistema (las pide el motor vía ui.notify)
+tauri-plugin-log = "2"               # log de Rust a %LOCALAPPDATA%\...\logs
+# tauri-plugin-shell se descarta a propósito: el sidecar se lanza con tokio::process
+# (control directo de CREATE_NO_WINDOW, Job Object y stdin/stdout) y la webview
+# no debe tener NUNCA capacidad de ejecutar procesos.
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "sync", "time", "macros"] }
+thiserror = "2"
+log = "0.4"
+uuid = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

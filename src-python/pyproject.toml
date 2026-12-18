@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "superifttt-engine"
+version = "0.1.0"
+description = "Motor local de Super IFTTT: orquestador, scheduler, motor de reglas y plugins"
+# Se compila con Nuitka sobre CPython 3.12 x64 (versión fijada para builds).
+requires-python = ">=3.12"
+dependencies = [
+  "watchdog>=6.0",          # disparadores de sistema de archivos
+  "requests>=2.32",         # plugin http_request
+  "keyring>=25.5",          # Windows Credential Manager (backend forzado, ver secret_resolver.py)
+  "PyJWT[crypto]>=2.10",    # JWT de licencia, algoritmo EdDSA (Ed25519)
+  "cryptography>=44",
+  "croniter>=6.0",          # disparadores cron
+  "jsonschema>=4.23",       # validación de params de plugins y de definiciones de reglas
+  "PyYAML>=6.0.2",          # config.yaml técnica
+  "truststore>=0.10",       # TLS con el almacén de certificados de Windows (ver superifttt/tls.py)
+]
+# sqlite3 es stdlib: no se declara.
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.25",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "nuitka>=2.5",
+  "zstandard>=0.23",
+]
+
+[project.scripts]
+superifttt-engine = "superifttt.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["superifttt*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["../tests/python"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# T20: prohibido print() — stdout es del protocolo JSON-RPC
+select = ["E", "F", "I", "B", "UP", "T20", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# maintenance --self-test: los assert SON la comprobación (Nuitka no compila con -O)
+"superifttt/maintenance.py" = ["S101"]

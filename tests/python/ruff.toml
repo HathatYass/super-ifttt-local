@@ -1,0 +1,5 @@
+extend = "../../src-python/pyproject.toml"
+
+[lint]
+# pruebas: assert es el mecanismo; subprocesos y "secretos" son fixtures controladas
+extend-ignore = ["S101", "S105", "S106", "S603", "S607", "S311"]

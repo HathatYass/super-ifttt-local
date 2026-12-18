@@ -1,0 +1,132 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:        # «Run workflow» a mano: lanza también el paquete Windows completo
+
+concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+
+jobs:
+  # ── Rápido, en Linux: todo lo que no necesita Windows ──────────────────────
+  engine:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: src-python } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: src-python/pyproject.toml }
+      - run: pip install -e ".[dev]"
+      - run: ruff check superifttt engine_entry.py ../tests/python ../tools/license-issuer ../scripts/gen_mock_plugins.py
+      - run: pytest -q          # unitarias + integración (proceso real por JSON-RPC, SMTP con TLS, scripts…)
+      - run: python -m superifttt --self-test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm check:e2e     # tipos de las pruebas E2E (se ejecutan en Windows)
+      - run: pnpm test          # vitest: modelo del editor + design-lint de temas y contraste
+      - run: npx playwright install --with-deps chromium
+      - name: UI en modo mock
+        run: |
+          pnpm dev:mock &
+          npx wait-on http://localhost:5173
+          pnpm test:ui
+
+  # ── Windows real: el motor y sus plugins sobre Windows ─────────────────────
+  engine-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: src-python/pyproject.toml }
+      - uses: actions/cache@v4
+        with: { path: vendor/tesseract, key: "tesseract-${{ hashFiles('scripts/fetch_vendor.ps1') }}" }
+      - name: Tesseract (versión fijada, SHA256 verificado)
+        shell: pwsh
+        run: if (-not (Test-Path vendor\tesseract\tesseract.exe)) { .\scripts\fetch_vendor.ps1 }
+      - run: pip install -e ".[dev]"
+        working-directory: src-python
+      # Incluye tests/python/windows: Credential Manager, machine_id, Papelera, archivo
+      # bloqueado, PowerShell/.bat con acentos, cp850, Tesseract incluido leyendo una factura.
+      - run: pytest -q -rs
+        working-directory: src-python
+      - run: python -m superifttt --self-test
+        working-directory: src-python
+
+  rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+
+  # ── Paquete completo: Nuitka → Tauri → Inno Setup → instalar/abrir/desinstalar → E2E ──
+  # En main y a mano (Nuitka tarda ~10 min). Es la prueba de «funciona en un Windows real».
+  package-windows:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    needs: [engine, engine-windows, frontend, rust]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - uses: actions/cache@v4
+        with: { path: vendor/tesseract, key: "tesseract-${{ hashFiles('scripts/fetch_vendor.ps1') }}" }
+      - name: Tesseract
+        shell: pwsh
+        run: if (-not (Test-Path vendor\tesseract\tesseract.exe)) { .\scripts\fetch_vendor.ps1 }
+      - name: Clave pública de licencias
+        shell: pwsh
+        env: { LICENSE_PUBLIC_PEM: "${{ vars.LICENSE_PUBLIC_PEM }}" }
+        run: |
+          New-Item -ItemType Directory -Force scripts\keys | Out-Null
+          if ($env:LICENSE_PUBLIC_PEM) {
+            Set-Content scripts\keys\license_public.pem $env:LICENSE_PUBLIC_PEM
+          } else {
+            # Build de PRUEBA sin la clave real: par de claves desechable (nunca se publica).
+            pip install --quiet cryptography
+            python -c "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; from cryptography.hazmat.primitives import serialization as s; print(K.generate().public_key().public_bytes(s.Encoding.PEM, s.PublicFormat.SubjectPublicKeyInfo).decode())" |
+              Set-Content scripts\keys\license_public.pem
+          }
+      - name: Motor (Nuitka) + --self-test del binario
+        shell: pwsh
+        run: .\scripts\build_engine.ps1 -Version 0.0.0
+      - name: App (Tauri)
+        shell: pwsh
+        run: .\scripts\build_app.ps1
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          .\scripts\build_installer.ps1 -Version 0.0.0
+      - name: Instalar, abrir, matar, desinstalar (Setup.exe real)
+        shell: pwsh
+        run: .\scripts\ci\smoke_install.ps1 -Setup build\installer\SuperIFTTT-Setup-0.0.0.exe
+      - run: cargo install tauri-driver --locked
+      - name: E2E (WebdriverIO + tauri-driver)
+        shell: pwsh
+        run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: superifttt-windows
+          retention-days: 7
+          path: |
+            build/installer/*.exe
+            ${{ runner.temp }}/smoke-install.log

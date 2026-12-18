@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-executions"
+description = "Enables the list_executions command without any pre-configured scope."
+commands.allow = ["list_executions"]
+
+[[permission]]
+identifier = "deny-list-executions"
+description = "Denies the list_executions command without any pre-configured scope."
+commands.deny = ["list_executions"]

@@ -1,0 +1,193 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Super IFTTT Local — tokens de diseño
+   Tema por defecto: "Oficina" en :root.  Tema "Hacker": clase .hacker en <html>.
+   Los componentes SOLO usan var(--…). Ningún color, radio o sombra literal
+   fuera de este archivo (lo comprueba tests/frontend/design-lint.test.ts).
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ───────────── fuentes locales (sin CDN: la app es 100 % local) ───────────── */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../assets/fonts/IBMPlexSans-Variable.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: block;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('../assets/fonts/IBMPlexMono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('../assets/fonts/IBMPlexMono-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Silkscreen';
+  src: url('../assets/fonts/Silkscreen-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Silkscreen';
+  src: url('../assets/fonts/Silkscreen-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: block;
+}
+
+/* ═════════════════════════ TEMA OFICINA (por defecto) ═════════════════════════
+   Sensación: libreta de papel de alta gama. Cálida, relajada.
+   PROHIBIDO: sombras grandes, radio ≥ 16px, degradados, #FFFFFF puro.          */
+:root {
+  color-scheme: light;
+
+  /* superficies */
+  --bg-primary: #F5F0E8;      /* fondo de la app (beige cálido) */
+  --bg-secondary: #EDE6D9;    /* paneles, barra lateral */
+  --bg-elevated: #FAF7F2;     /* tarjetas de bloque, inputs, menús (nunca #FFF) */
+  --bg-hover: #E6DDCD;        /* fila/elemento bajo el cursor */
+  --bg-selected: #DDE8CF;     /* fila seleccionada (pistacho muy diluido, sólido) */
+
+  /* acentos */
+  --accent-primary: #A8C686;    /* pistacho: botón primario, toggles activos */
+  --accent-secondary: #8BAF6B;  /* pistacho oscuro: hover, foco */
+  --accent-warm: #C4A882;       /* marrón suave: etiquetas, chips, bordes destacados */
+
+  /* texto */
+  --text-primary: #1A1A1A;      /* negro, NO gris */
+  --text-secondary: #5C5C5C;
+  --text-secondary-elevated: #5C5C5C; /* S-14: igual en Oficina (6,6:1 sobre #FAF7F2) */
+  --text-on-accent: #1A1A1A;    /* negro sobre pistacho: contraste 9.6:1 */
+  --text-on-warm: #1A1A1A;
+
+  /* estados — SUPUESTO S-14: el encargo no fija colores de error/aviso en Oficina */
+  --success: #6E9150;
+  --warning: #A66F1C;
+  --danger: #A63D2F;            /* terracota: errores, borrar */
+  --info: #5C5C5C;
+
+  /* bordes, radios, sombras */
+  --border: #D4C9B8;
+  --border-strong: #C4A882;
+  --border-width: 1px;
+  --radius: 8px;                /* máximo permitido en todo el tema */
+  --radius-sm: 4px;             /* chips, badges */
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-hover: 0 1px 3px rgba(0, 0, 0, 0.08);  /* sin "elevación" al pasar el cursor */
+  --shadow-pressed: none;
+  --press-offset: 0px;          /* Oficina: el botón no se mueve al pulsar */
+  --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-secondary);
+
+  /* tipografía */
+  --font-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-title: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+  --title-weight: 600;
+  --title-transform: none;
+  --title-letter-spacing: -0.01em;
+  --title-prefix: '';           /* Hacker usa '> ' */
+  --block-label-prefix: '';
+
+  /* bloques del editor Cuándo / Si / Entonces */
+  --block-when: #C4A882;        /* marrón suave */
+  --block-if: #8BAF6B;          /* pistacho oscuro */
+  --block-then: #1A1A1A;        /* negro tinta */
+  --spine: #D4C9B8;             /* línea vertical que une los bloques */
+
+  /* logs */
+  --log-debug: #5C5C5C;
+  --log-info: #1A1A1A;
+  --log-warning: #A66F1C;
+  --log-error: #A63D2F;
+}
+
+/* ═════════════════════════════ TEMA HACKER ═════════════════════════════
+   Sensación: terminal de hacker / juego indie de los 90. NO un modo oscuro.
+   PROHIBIDO: cualquier border-radius ≠ 0, box-shadow con blur, degradados.
+   OBLIGATORIO: los botones BAJAN al pulsar (translateY), nunca se elevan.   */
+html.hacker {
+  color-scheme: dark;
+
+  --bg-primary: #0D0D0D;
+  --bg-secondary: #1A1A1A;
+  --bg-elevated: #252525;
+  --bg-hover: #1F2A1C;
+  --bg-selected: #183D10;
+
+  --accent-primary: #39FF14;    /* verde neón */
+  --accent-secondary: #2ECC10;  /* neón oscuro: hover */
+  --accent-warm: #FF6B35;       /* naranja fuego: alertas, etiquetas */
+
+  --text-primary: #E0E0E0;
+  --text-secondary: #888888;
+  --text-secondary-elevated: #A0A0A0; /* S-14: #888 sobre #252525 = 4,3:1 → #A0A0A0 = 5,9:1 dentro de paneles */
+  --text-on-accent: #0D0D0D;
+  --text-on-warm: #0D0D0D;
+
+  --success: #39FF14;
+  --warning: #FFD23F;           /* SUPUESTO S-14: amarillo para avisos ≠ errores */
+  --danger: #FF6B35;
+  --info: #888888;
+
+  --border: rgba(57, 255, 20, 0.3);
+  --border-strong: #39FF14;
+  --border-width: 2px;
+  --radius: 0px;
+  --radius-sm: 0px;
+  --shadow: 4px 4px 0px #39FF14;           /* desplazamiento sólido, blur 0 */
+  --shadow-hover: 4px 4px 0px #2ECC10;
+  --shadow-pressed: 4px 0px 0px #39FF14;   /* al bajar 4px, la sombra queda solo lateral */
+  --press-offset: 4px;                     /* translateY al pulsar */
+  --focus-ring: 0 0 0 2px #0D0D0D, 0 0 0 4px #39FF14;   /* sin blur */
+
+  --font-body: 'IBM Plex Mono', Consolas, monospace;
+  --font-title: 'Silkscreen', 'IBM Plex Mono', monospace;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+  --title-weight: 400;
+  --title-transform: uppercase;
+  --title-letter-spacing: 0.04em;
+  --title-prefix: '> ';
+  --block-label-prefix: '$ ';
+
+  --block-when: #FF6B35;
+  --block-if: #39FF14;
+  --block-then: #2ECC10;
+  --spine: rgba(57, 255, 20, 0.3);
+
+  --log-debug: #888888;
+  --log-info: #E0E0E0;
+  --log-warning: #FFD23F;
+  --log-error: #FF6B35;
+}
+
+/* ═══════════════════ tokens comunes (no dependen del tema) ═══════════════════ */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --line: 1.45;
+
+  --sidebar-width: 280px;
+  --logpanel-height: 220px;
+  --control-height: 34px;
+
+  --duration: 120ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Accesibilidad: sin movimiento si el usuario lo pide */
+@media (prefers-reduced-motion: reduce) {
+  :root, html.hacker { --duration: 0ms; }
+}

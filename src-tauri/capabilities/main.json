@@ -1,0 +1,33 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Ventana principal: solo los comandos propios de la lista blanca + escuchar eventos. Sin shell, sin fs, sin dialog ni notification directos desde JS.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+
+    "allow-get-engine-status",
+    "allow-restart-engine",
+    "allow-list-rules",
+    "allow-get-rule",
+    "allow-save-rule",
+    "allow-delete-rule",
+    "allow-set-rule-enabled",
+    "allow-run-rule-now",
+    "allow-set-paused",
+    "allow-list-executions",
+    "allow-get-execution",
+    "allow-query-logs",
+    "allow-list-plugins",
+    "allow-get-settings",
+    "allow-set-setting",
+    "allow-get-license-status",
+    "allow-activate-license",
+    "allow-get-machine-code",
+    "allow-list-secret-refs",
+    "allow-set-secret",
+    "allow-delete-secret",
+    "allow-pick-path"
+  ]
+}

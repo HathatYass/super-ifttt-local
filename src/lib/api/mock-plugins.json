@@ -1,0 +1,714 @@
+[
+ {
+  "id": "files",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "files",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Archivos y carpetas",
+    "en": "Files and folders"
+   },
+   "description": {
+    "es": "Copia, mueve, renombra, borra (a la Papelera) o lista archivos.",
+    "en": "Copy, move, rename, delete (to Recycle Bin) or list files."
+   },
+   "permissions": [
+    "fs.read",
+    "fs.write"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "operation",
+     "source"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "operation": {
+      "enum": [
+       "copy",
+       "move",
+       "rename",
+       "delete",
+       "list",
+       "exists"
+      ],
+      "title": "Operación",
+      "default": "copy",
+      "x-enum-labels": {
+       "copy": "Copiar",
+       "move": "Mover",
+       "rename": "Renombrar",
+       "delete": "Borrar",
+       "list": "Listar carpeta",
+       "exists": "Comprobar si existe"
+      }
+     },
+     "source": {
+      "type": "string",
+      "title": "Origen",
+      "minLength": 3,
+      "maxLength": 4096,
+      "x-widget": "file"
+     },
+     "destination": {
+      "type": "string",
+      "title": "Destino (carpeta o archivo)",
+      "maxLength": 4096,
+      "x-widget": "folder"
+     },
+     "new_name": {
+      "type": "string",
+      "title": "Nombre nuevo",
+      "maxLength": 255,
+      "pattern": "^[^\\\\/:*?\"<>|]+$"
+     },
+     "on_conflict": {
+      "enum": [
+       "rename",
+       "replace",
+       "error"
+      ],
+      "title": "Si ya existe",
+      "default": "rename",
+      "x-enum-labels": {
+       "rename": "Guardar con otro nombre «(2)»",
+       "replace": "Reemplazar",
+       "error": "Fallar"
+      }
+     },
+     "pattern": {
+      "type": "string",
+      "title": "Filtro (p. ej. *.pdf)",
+      "maxLength": 200,
+      "default": "*"
+     },
+     "recursive": {
+      "type": "boolean",
+      "title": "Incluir subcarpetas",
+      "default": false
+     },
+     "to_recycle_bin": {
+      "type": "boolean",
+      "title": "Enviar a la Papelera",
+      "default": true
+     }
+    },
+    "allOf": [
+     {
+      "if": {
+       "properties": {
+        "operation": {
+         "enum": [
+          "copy",
+          "move"
+         ]
+        }
+       }
+      },
+      "then": {
+       "required": [
+        "destination"
+       ]
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "operation": {
+         "const": "rename"
+        }
+       }
+      },
+      "then": {
+       "required": [
+        "new_name"
+       ]
+      }
+     }
+    ]
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "files": {
+      "type": "array"
+     },
+     "count": {
+      "type": "integer"
+     },
+     "exists": {
+      "type": "boolean"
+     }
+    }
+   },
+   "default_timeout_s": 120,
+   "max_timeout_s": 1800,
+   "retry_on_exception": false,
+   "destructive": true
+  }
+ },
+ {
+  "id": "http_request",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "http_request",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Petición HTTP",
+    "en": "HTTP request"
+   },
+   "description": {
+    "es": "Llama a una URL (API, webhook saliente).",
+    "en": "Calls a URL."
+   },
+   "permissions": [
+    "net.http"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "method",
+     "url"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "method": {
+      "enum": [
+       "GET",
+       "POST",
+       "PUT",
+       "PATCH",
+       "DELETE"
+      ],
+      "title": "Método",
+      "default": "GET"
+     },
+     "url": {
+      "type": "string",
+      "title": "URL",
+      "pattern": "^https?://",
+      "maxLength": 2048
+     },
+     "headers": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 30,
+      "title": "Cabeceras"
+     },
+     "json_body": {
+      "title": "Cuerpo JSON"
+     },
+     "text_body": {
+      "type": "string",
+      "maxLength": 1048576,
+      "title": "Cuerpo de texto",
+      "x-multiline": true
+     },
+     "bearer_token": {
+      "type": "string",
+      "x-secret": true,
+      "title": "Token (secreto)"
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "integer"
+     },
+     "text": {
+      "type": "string"
+     },
+     "json": {}
+    }
+   },
+   "default_timeout_s": 30,
+   "max_timeout_s": 300,
+   "retry_on_exception": false,
+   "destructive": false
+  }
+ },
+ {
+  "id": "email_smtp",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "email_smtp",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Enviar email",
+    "en": "Send email"
+   },
+   "description": {
+    "es": "Envía un correo por SMTP con TLS, con adjuntos opcionales.",
+    "en": "Sends an email over SMTP with TLS."
+   },
+   "permissions": [
+    "fs.read",
+    "net.smtp"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "host",
+     "from_addr",
+     "to",
+     "subject"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "title": "Servidor SMTP",
+      "minLength": 3,
+      "maxLength": 253,
+      "pattern": "^[A-Za-z0-9.-]+$"
+     },
+     "port": {
+      "type": "integer",
+      "title": "Puerto",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 587
+     },
+     "security": {
+      "enum": [
+       "starttls",
+       "ssl"
+      ],
+      "title": "Cifrado",
+      "default": "starttls",
+      "x-enum-labels": {
+       "starttls": "STARTTLS (puerto 587)",
+       "ssl": "SSL/TLS (puerto 465)"
+      }
+     },
+     "username": {
+      "type": "string",
+      "title": "Usuario",
+      "maxLength": 254
+     },
+     "password": {
+      "type": "string",
+      "x-secret": true,
+      "title": "Contraseña (secreto)"
+     },
+     "from_addr": {
+      "type": "string",
+      "title": "Remitente (email)",
+      "maxLength": 254
+     },
+     "from_name": {
+      "type": "string",
+      "title": "Nombre del remitente",
+      "maxLength": 120
+     },
+     "to": {
+      "type": "string",
+      "title": "Para (separa con ; o ,)",
+      "minLength": 3,
+      "maxLength": 8000
+     },
+     "cc": {
+      "type": "string",
+      "title": "CC",
+      "maxLength": 8000
+     },
+     "bcc": {
+      "type": "string",
+      "title": "CCO",
+      "maxLength": 8000
+     },
+     "reply_to": {
+      "type": "string",
+      "title": "Responder a",
+      "maxLength": 254
+     },
+     "subject": {
+      "type": "string",
+      "title": "Asunto",
+      "maxLength": 998
+     },
+     "body": {
+      "type": "string",
+      "title": "Mensaje",
+      "maxLength": 1048576,
+      "x-multiline": true
+     },
+     "html": {
+      "type": "boolean",
+      "title": "El mensaje es HTML",
+      "default": false
+     },
+     "attachments": {
+      "type": "string",
+      "title": "Adjuntos (una ruta por línea)",
+      "maxLength": 40000,
+      "x-multiline": true
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "message_id": {
+      "type": "string"
+     },
+     "recipients": {
+      "type": "integer"
+     },
+     "refused": {
+      "type": "array"
+     }
+    }
+   },
+   "default_timeout_s": 60,
+   "max_timeout_s": 300,
+   "retry_on_exception": false,
+   "destructive": false
+  }
+ },
+ {
+  "id": "notify",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "notify",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Mostrar notificación",
+    "en": "Show notification"
+   },
+   "description": {
+    "es": "Muestra un aviso de Windows en la esquina de la pantalla.",
+    "en": "Shows a Windows notification."
+   },
+   "permissions": [
+    "ui.notify"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Título",
+      "minLength": 1,
+      "maxLength": 500
+     },
+     "body": {
+      "type": "string",
+      "title": "Texto",
+      "maxLength": 4000,
+      "x-multiline": true
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   },
+   "default_timeout_s": 10,
+   "max_timeout_s": 30,
+   "retry_on_exception": false,
+   "destructive": false
+  }
+ },
+ {
+  "id": "run_script",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "run_script",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Ejecutar script",
+    "en": "Run script"
+   },
+   "description": {
+    "es": "Ejecuta un script de PowerShell, .bat/.cmd o Python con tiempo límite.",
+    "en": "Runs a PowerShell, batch or Python script with a time limit."
+   },
+   "permissions": [
+    "fs.read",
+    "proc.exec"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "script_path"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "script_path": {
+      "type": "string",
+      "title": "Script (.ps1, .bat, .cmd, .py)",
+      "minLength": 3,
+      "maxLength": 4096,
+      "x-widget": "file"
+     },
+     "arguments": {
+      "type": "string",
+      "title": "Argumentos (uno por línea)",
+      "maxLength": 30000,
+      "x-multiline": true
+     },
+     "working_dir": {
+      "type": "string",
+      "title": "Carpeta de trabajo",
+      "maxLength": 4096,
+      "x-widget": "folder"
+     },
+     "fail_on_error": {
+      "type": "boolean",
+      "title": "Fallar si el código de salida no es 0",
+      "default": true
+     },
+     "secret": {
+      "type": "string",
+      "x-secret": true,
+      "title": "Secreto en SUPERIFTTT_SECRET (opcional)"
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "exit_code": {
+      "type": "integer"
+     },
+     "stdout": {
+      "type": "string"
+     },
+     "stderr": {
+      "type": "string"
+     },
+     "json": {},
+     "duration_ms": {
+      "type": "integer"
+     }
+    }
+   },
+   "default_timeout_s": 300,
+   "max_timeout_s": 3600,
+   "retry_on_exception": false,
+   "destructive": true
+  }
+ },
+ {
+  "id": "sqlite_query",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "sqlite_query",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Consulta SQLite",
+    "en": "SQLite query"
+   },
+   "description": {
+    "es": "Lee o actualiza una base de datos SQLite (.db, .sqlite).",
+    "en": "Reads or updates an SQLite database."
+   },
+   "permissions": [
+    "db.sqlite",
+    "fs.read",
+    "fs.write"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "db_path",
+     "sql"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "db_path": {
+      "type": "string",
+      "title": "Base de datos",
+      "minLength": 3,
+      "maxLength": 4096,
+      "x-widget": "file"
+     },
+     "sql": {
+      "type": "string",
+      "title": "SQL (una sentencia, usa ? para los valores)",
+      "minLength": 6,
+      "maxLength": 100000,
+      "x-multiline": true
+     },
+     "parameters": {
+      "type": "array",
+      "title": "Parámetros (lista JSON)",
+      "maxItems": 100,
+      "items": {
+       "type": [
+        "string",
+        "number",
+        "integer",
+        "boolean",
+        "null"
+       ]
+      }
+     },
+     "mode": {
+      "enum": [
+       "read",
+       "write"
+      ],
+      "title": "Modo",
+      "default": "read",
+      "x-enum-labels": {
+       "read": "Solo lectura",
+       "write": "Lectura y escritura"
+      }
+     },
+     "max_rows": {
+      "type": "integer",
+      "title": "Máximo de filas",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 500
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "rows": {
+      "type": "array"
+     },
+     "columns": {
+      "type": "array"
+     },
+     "row_count": {
+      "type": "integer"
+     },
+     "first": {
+      "type": "object"
+     },
+     "rows_affected": {
+      "type": "integer"
+     },
+     "last_row_id": {}
+    }
+   },
+   "default_timeout_s": 60,
+   "max_timeout_s": 600,
+   "retry_on_exception": false,
+   "destructive": false
+  }
+ },
+ {
+  "id": "ocr",
+  "version": "1.0.0",
+  "source": "builtin",
+  "enabled": true,
+  "manifest": {
+   "id": "ocr",
+   "version": "1.0.0",
+   "api_version": 1,
+   "name": {
+    "es": "Leer texto de imagen (OCR)",
+    "en": "Read text from image (OCR)"
+   },
+   "description": {
+    "es": "Extrae texto con Tesseract (español/inglés).",
+    "en": "Extracts text."
+   },
+   "permissions": [
+    "fs.read",
+    "proc.exec"
+   ],
+   "params_schema": {
+    "type": "object",
+    "required": [
+     "image_path"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "image_path": {
+      "type": "string",
+      "minLength": 3,
+      "title": "Imagen",
+      "x-widget": "file"
+     },
+     "lang": {
+      "enum": [
+       "spa",
+       "eng",
+       "spa+eng"
+      ],
+      "default": "spa",
+      "title": "Idioma",
+      "x-enum-labels": {
+       "spa": "Español",
+       "eng": "Inglés",
+       "spa+eng": "Español e inglés"
+      }
+     },
+     "psm": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 13,
+      "default": 3,
+      "title": "Modo de página"
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "chars": {
+      "type": "integer"
+     }
+    }
+   },
+   "default_timeout_s": 120,
+   "max_timeout_s": 600,
+   "retry_on_exception": false,
+   "destructive": false
+  }
+ }
+]
