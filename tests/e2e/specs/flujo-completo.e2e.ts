@@ -24,6 +24,7 @@ describe('Super IFTTT Local — flujo completo', () => {
 
   it('E2E-02 guarda un secreto sin que vuelva a la interfaz', async () => {
     await $('.tab=Contraseñas').click();
+    await expect($('.tab.active')).toHaveText('Contraseñas');
     await $('button=+ Nueva contraseña').click();
     await $('#sec-kind').selectByAttribute('value', 'http');
     await $('#sec-label').setValue('ERP');

@@ -66,6 +66,13 @@ export const config: WebdriverIO.Config = {
     mkdirSync(dir, { recursive: true });
     const name = test.title.replace(/[^\w-]+/g, '_').slice(0, 80);
     await browser.saveScreenshot(join(dir, `${name}.png`)).catch(() => undefined);
+    // Lo que había en pantalla, en el propio registro del CI.
+    const info = await browser.execute(() => ({
+      size: `${window.innerWidth}x${window.innerHeight}`,
+      active: document.querySelector('.tab.active')?.textContent ?? null,
+      text: document.body.innerText.slice(0, 1200),
+    })).catch((e: unknown) => ({ error: String(e) }));
+    console.log(`[E2E-DIAG] ${test.title}\n${JSON.stringify(info, null, 1)}`);
   },
   afterSession() {
     driver?.kill();
