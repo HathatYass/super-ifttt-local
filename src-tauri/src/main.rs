@@ -67,6 +67,7 @@ fn main() {
         .manage(commands::ConfirmGate::default())
         .setup(move |app| {
             let handle = app.handle().clone();
+            create_main_window(&handle)?;
             build_tray(&handle)?;
             register_app_shortcut(&handle);
             sidecar::start(handle.clone());
@@ -119,6 +120,34 @@ fn main() {
             app.state::<Arc<SidecarManager>>().kill_now();
         }
     });
+}
+
+/// La ventana se crea aquí y no desde tauri.conf.json ("create": false) por una sola razón:
+/// wry pasa siempre sus propios argumentos a WebView2, y eso anula la variable estándar
+/// WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. Las pruebas E2E (msedgedriver) la usan para
+/// abrir el puerto de depuración. Se respetan los valores por defecto de wry y se añaden
+/// los de la variable, como haría WebView2 sin Tauri.
+fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
+    let cfg = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN_WINDOW)
+        .cloned()
+        .expect("tauri.conf.json debe declarar la ventana principal");
+    #[allow(unused_mut)]
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &cfg)?;
+    #[cfg(windows)]
+    if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        let extra = extra.trim();
+        if !extra.is_empty() {
+            const WRY_DEFAULTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+            builder = builder.additional_browser_args(&format!("{WRY_DEFAULTS} {extra}"));
+        }
+    }
+    builder.build()?;
+    Ok(())
 }
 
 pub fn show_main_window(app: &AppHandle) {
