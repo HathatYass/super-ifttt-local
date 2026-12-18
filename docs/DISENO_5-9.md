@@ -265,7 +265,7 @@ El escenario de negocio es: «cuando llega una factura PDF a la carpeta, avisar 
 - **E2E-06:** con la ventana cerrada (en la bandeja), la regla sigue ejecutándose.
 - **E2E-07:** matar la app **no deja el motor huérfano**.
 
-Corre en un perfil aislado (`APPDATA` temporal) y con `SUPERIFTTT_SECRETS=memory`.
+Corre en un perfil aislado (`SUPERIFTTT_DATA_DIR` temporal) y con el Administrador de credenciales del runner, que es desechable. `SUPERIFTTT_SECRETS=memory` y `SUPERIFTTT_TEST_NO_TRIAL_MARKER` solo funcionan ejecutando el motor desde el código fuente; el ejecutable compilado los ignora.
 
 Los selectores ya corresponden a las pantallas reales. El diálogo nativo de borrado, el instalador, los DPI y SmartScreen se cubren a mano (`MANUAL.md`, M-01…M-13).
 

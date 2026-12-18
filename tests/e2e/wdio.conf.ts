@@ -48,10 +48,13 @@ export const config: WebdriverIO.Config = {
     // tauri-driver lanza la app con este entorno (hereda el del proceso). %APPDATA% NO sirve:
     // Windows lo resuelve por API; la app respeta SUPERIFTTT_DATA_DIR para aislar el perfil.
     process.env.SUPERIFTTT_DATA_DIR = join(E2E_APPDATA, 'SuperIFTTT');
-    process.env.SUPERIFTTT_SECRETS = 'memory'; // no tocar el Credential Manager del runner
+    // El motor compilado usa siempre el Administrador de credenciales (el del runner es desechable).
   },
   beforeSession() {
-    driver = spawn('tauri-driver', [], { stdio: [null, process.stdout, process.stderr] });
+    // En CI, msedgedriver de la versión exacta de WebView2 (paso «msedgedriver de la versión…»).
+    const native = process.env.EDGEDRIVER_EXE;
+    driver = spawn('tauri-driver', native ? ['--native-driver', native] : [],
+      { stdio: [null, process.stdout, process.stderr] });
   },
   afterSession() {
     driver?.kill();

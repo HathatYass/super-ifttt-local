@@ -154,7 +154,8 @@ class InMemoryResolver(SecretResolver):
 
 
 def get_secret_resolver() -> SecretResolver:
-    if os.environ.get("SUPERIFTTT_SECRETS") == "memory":
+    # Solo desde el código fuente: el ejecutable entregado siempre usa el almacén del sistema.
+    if os.environ.get("SUPERIFTTT_SECRETS") == "memory" and "__compiled__" not in globals():
         return InMemoryResolver()
     if sys.platform == "win32":
         return WindowsCredentialResolver()

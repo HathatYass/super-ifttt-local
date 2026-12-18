@@ -131,8 +131,22 @@ jobs:
         shell: pwsh
         run: .\scripts\ci\smoke_install.ps1 -Setup build\installer\SuperIFTTT-Setup-0.0.0.exe
       - run: cargo install tauri-driver --locked
+      # msedgedriver debe ser de la MISMA versión que el runtime WebView2 (no la del navegador
+      # Edge): si no, la sesión falla con «DevToolsActivePort file doesn't exist».
+      - name: msedgedriver de la versión de WebView2
+        shell: pwsh
+        run: |
+          $k = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          $v = (Get-ItemProperty $k -ErrorAction Stop).pv
+          Write-Host "WebView2 $v"
+          $dir = Join-Path $env:RUNNER_TEMP "edgedriver"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile "$dir.zip"
+          Expand-Archive "$dir.zip" $dir -Force
+          & "$dir\msedgedriver.exe" --version
+          "EDGEDRIVER_EXE=$dir\msedgedriver.exe" >> $env:GITHUB_ENV
       - name: E2E (WebdriverIO + tauri-driver)
         shell: pwsh
+        timeout-minutes: 20
         run: pnpm test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
