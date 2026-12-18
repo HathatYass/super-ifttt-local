@@ -59,6 +59,14 @@ export const config: WebdriverIO.Config = {
     driver = spawn('tauri-driver', native ? ['--native-driver', native] : [],
       { stdio: [null, process.stdout, process.stderr] });
   },
+  // Captura de pantalla de cada prueba fallida (se sube como artefacto en CI).
+  async afterTest(test, _context, { passed }) {
+    if (passed) return;
+    const dir = join(ROOT, 'build', 'e2e-shots');
+    mkdirSync(dir, { recursive: true });
+    const name = test.title.replace(/[^\w-]+/g, '_').slice(0, 80);
+    await browser.saveScreenshot(join(dir, `${name}.png`)).catch(() => undefined);
+  },
   afterSession() {
     driver?.kill();
   },

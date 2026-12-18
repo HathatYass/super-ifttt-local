@@ -185,4 +185,5 @@ jobs:
           retention-days: 7
           path: |
             build/installer/*.exe
+            build/e2e-shots/
             ${{ runner.temp }}/smoke-install.log

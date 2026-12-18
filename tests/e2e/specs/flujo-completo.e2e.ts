@@ -5,7 +5,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collector, pidsOf, waitUntil } from './helpers';
+import { closeMainWindow, collector, pidsOf, waitUntil } from './helpers';
 
 describe('Super IFTTT Local — flujo completo', () => {
   const inbox = mkdtempSync(join(tmpdir(), 'facturas-'));
@@ -46,8 +46,9 @@ describe('Super IFTTT Local — flujo completo', () => {
     await $('[aria-label="valor"]').setValue('.pdf');
     await $('button=+ Añadir acción').click();
     await $('.pick*=Petición HTTP').click();
-    await $('label^=URL').parentElement().$('input').setValue(`${erp.url}/facturas`);
-    await $('label=Token (secreto)').parentElement().$('select').selectByVisibleText('secret://http/erp');
+    // ids del formulario: p-<id del paso>-<parámetro> (SchemaForm)
+    await $('#p-a1-url').setValue(`${erp.url}/facturas`);
+    await $('#p-a1-bearer_token').selectByAttribute('value', 'secret://http/erp');
     await $('button=Guardar').click();
     await expect($('.item*=Facturas al ERP')).toBeDisplayed();
     await $('.editor [role="switch"]').click();
@@ -66,7 +67,12 @@ describe('Super IFTTT Local — flujo completo', () => {
   });
 
   it('E2E-05 el tema Hacker se aplica en caliente y persiste tras reiniciar', async () => {
-    await $('.opt=Hacker').click();
+    // Con ventanas de menos de 1180 px el selector de la barra superior se oculta: se usa
+    // el de Ajustes, que siempre está visible.
+    await $('.tab=Ajustes').click();
+    for (const o of await $$('.opt=Hacker')) {
+      if (await o.isDisplayed()) { await o.click(); break; }
+    }
     expect(await browser.execute(() => document.documentElement.classList.contains('hacker'))).toBe(true);
     await browser.reloadSession(); // reinicia la app (mismo APPDATA)
     await $('.item').waitForExist();
@@ -75,8 +81,12 @@ describe('Super IFTTT Local — flujo completo', () => {
 
   it('E2E-06 cerrar la ventana la oculta en la bandeja y el motor sigue ejecutando', async () => {
     const before = erp.hits.length;
-    await browser.closeWindow(); // → hide, no exit
-    expect(pidsOf('SuperIFTTT.exe')).toHaveLength(1);
+    const [app] = pidsOf('SuperIFTTT.exe');
+    if (app === undefined) throw new Error('SuperIFTTT.exe no está en ejecución');
+    closeMainWindow(app); // → ocultar en la bandeja, no salir
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(pidsOf('SuperIFTTT.exe')).toEqual([app]);
+    expect(pidsOf('superifttt-engine.exe')).toHaveLength(1);
     writeFileSync(join(inbox, 'F-0043.pdf'), '%PDF-1.4');
     await waitUntil(() => erp.hits.length > before);
   });

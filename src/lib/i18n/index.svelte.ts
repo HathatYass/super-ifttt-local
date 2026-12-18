@@ -12,7 +12,8 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   return vars ? s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`)) : s;
 }
 
-export function setLanguage(lang: Language): void {
+export function setLanguage(lang: Language | undefined): void {
+  lang = lang && lang in DICTS ? lang : 'es'; // un ajuste ausente o raro no puede romper la UI
   i18n.lang = lang;
   document.documentElement.lang = lang;
 }
